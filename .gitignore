@@ -1,15 +1,26 @@
-
 # Dependencies
 node_modules/
 
 # Build and cache
 dist/
 .angular/
+.cache/
 coverage/
+*.tsbuildinfo
 
-# Local database
+# End-to-end tests (Playwright)
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local database and backups (contain personal data)
 data/
 backend/data/
+*.dump
+*backup*.sql
+/sillagebackup.sql
+schema_old.sql
 
 # Environment secrets
 .env
@@ -21,12 +32,22 @@ backend/uploads/
 
 # Logs
 *.log
+logs/
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+tmp/
+*.tmp
+*.tgz
 
 # OS files
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# IDE
+# IDE (shared recommended extensions are kept)
 .idea/
+.vscode/*
+!.vscode/extensions.json

@@ -1,21 +1,18 @@
-
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { CompanySummary } from '../../core/models';
 import { StarsComponent } from '../../shared/stars.component';
 
-interface LocalOffer {
-  id: number;
-  companyId?: number;
-  companyName?: string;
-  dateLimite?: string;
-}
+import { TPipe } from '../../shared/t.pipe';
+type Tri = 'note' | 'avis' | 'offres' | 'nom';
 
+/** Annuaire des entreprises validées, avec recherche et comparaison par note. */
 @Component({
   selector: 'app-companies',
   standalone: true,
-  imports: [RouterLink, StarsComponent],
+  imports: [TPipe, FormsModule, RouterLink, StarsComponent],
   templateUrl: './companies.component.html',
 })
 export class CompaniesComponent {
@@ -25,62 +22,41 @@ export class CompaniesComponent {
   readonly loading = signal(true);
   readonly error = signal('');
 
-  constructor() {
-    this.loadCompanies();
-  }
+  readonly query = signal('');
+  readonly secteur = signal('');
+  readonly tri = signal<Tri>('note');
 
-  private loadCompanies(): void {
+  readonly secteurs = computed(() =>
+    [...new Set(this.companies().map((c) => c.secteur).filter((s): s is string => !!s))].sort(),
+  );
+
+  readonly visible = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    const secteur = this.secteur();
+    const list = this.companies().filter(
+      (c) =>
+        (!secteur || c.secteur === secteur) &&
+        (!q || [c.nom, c.secteur ?? '', c.ville ?? ''].some((v) => v.toLowerCase().includes(q))),
+    );
+    const tri = this.tri();
+    return [...list].sort((a, b) => {
+      if (tri === 'nom') return a.nom.localeCompare(b.nom, 'fr');
+      if (tri === 'avis') return (b.nbAvis ?? 0) - (a.nbAvis ?? 0);
+      if (tri === 'offres') return (b.nbOffres ?? 0) - (a.nbOffres ?? 0);
+      return (b.note ?? -1) - (a.note ?? -1);
+    });
+  });
+
+  constructor() {
     this.api.companies().subscribe({
       next: (list) => {
-        const localOffers = this.getLocalOffers();
-
-        const updatedCompanies = list.map((company) => {
-          const localOpenOffers = localOffers.filter((offer) => {
-            const belongsToCompany =
-              offer.companyId === company.id ||
-              offer.companyName === company.nom;
-
-            return belongsToCompany && this.isOfferOpen(offer);
-          });
-
-          return {
-            ...company,
-            nbOffres: (company.nbOffres ?? 0) + localOpenOffers.length,
-          };
-        });
-
-        this.companies.set(updatedCompanies);
+        this.companies.set(list);
         this.loading.set(false);
       },
       error: () => {
-        this.error.set(
-          'Impossible de charger les entreprises. Vérifiez que l’API est démarrée.',
-        );
+        this.error.set('Impossible de charger les entreprises. Vérifiez que l’API est démarrée.');
         this.loading.set(false);
       },
     });
-  }
-
-  private getLocalOffers(): LocalOffer[] {
-    try {
-      return JSON.parse(
-        localStorage.getItem('sillage_company_offers') ?? '[]',
-      ) as LocalOffer[];
-    } catch {
-      return [];
-    }
-  }
-
-  private isOfferOpen(offer: LocalOffer): boolean {
-    if (!offer.dateLimite) return true;
-
-    const deadline = new Date(offer.dateLimite);
-    if (Number.isNaN(deadline.getTime())) return true;
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    deadline.setHours(0, 0, 0, 0);
-
-    return deadline >= today;
   }
 }

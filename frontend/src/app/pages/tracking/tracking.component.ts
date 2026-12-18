@@ -1,13 +1,23 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { ApplicationView, Statut } from '../../core/models';
+import { ApplicationView, Mode, Statut } from '../../core/models';
 import { FrDatePipe } from '../../shared/fr-date.pipe';
+import { SpaceLayoutComponent } from '../../shared/space-layout.component';
+
+import { TPipe } from '../../shared/t.pipe';
+type ApplicationSort =
+  | 'date-desc'
+  | 'date-asc'
+  | 'name-asc'
+  | 'name-desc'
+  | 'company-asc'
+  | 'company-desc';
 
 @Component({
   selector: 'app-tracking',
   standalone: true,
-  imports: [RouterLink, FrDatePipe],
+  imports: [TPipe, RouterLink, FrDatePipe, SpaceLayoutComponent],
   templateUrl: './tracking.component.html',
 })
 export class TrackingComponent implements OnInit {
@@ -16,6 +26,69 @@ export class TrackingComponent implements OnInit {
   readonly applications = signal<ApplicationView[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
+
+  readonly search = signal('');
+  readonly statusFilter = signal<Statut | ''>('');
+  readonly modeFilter = signal<Mode | ''>('');
+  readonly cityFilter = signal('');
+  readonly sortBy = signal<ApplicationSort>('date-desc');
+
+  readonly cities = computed(() => {
+    return [
+      ...new Set(
+        this.applications()
+          .map((app) => app.ville?.trim())
+          .filter((city): city is string => !!city),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'fr'));
+  });
+
+  readonly filteredApplications = computed(() => {
+    const query = this.normalize(this.search());
+    const status = this.statusFilter();
+    const mode = this.modeFilter();
+    const city = this.cityFilter();
+
+    const result = this.applications().filter((app) => {
+      if (status && app.statut !== status) return false;
+      if (mode && app.mode !== mode) return false;
+      if (city && app.ville !== city) return false;
+
+      if (query) {
+        const searchableText = this.normalize(
+          `${app.titre} ${app.entreprise} ${app.ville} ${app.mode}`,
+        );
+
+        if (!searchableText.includes(query)) return false;
+      }
+
+      return true;
+    });
+
+    const sort = this.sortBy();
+
+    return [...result].sort((a, b) => {
+      switch (sort) {
+        case 'date-asc':
+          return this.dateValue(a.creeLe) - this.dateValue(b.creeLe);
+
+        case 'date-desc':
+          return this.dateValue(b.creeLe) - this.dateValue(a.creeLe);
+
+        case 'name-asc':
+          return a.titre.localeCompare(b.titre, 'fr');
+
+        case 'name-desc':
+          return b.titre.localeCompare(a.titre, 'fr');
+
+        case 'company-asc':
+          return a.entreprise.localeCompare(b.entreprise, 'fr');
+
+        case 'company-desc':
+          return b.entreprise.localeCompare(a.entreprise, 'fr');
+      }
+    });
+  });
 
   get total(): number {
     return this.applications().length;
@@ -32,8 +105,7 @@ export class TrackingComponent implements OnInit {
   ngOnInit(): void {
     this.api.applications().subscribe({
       next: (applications) => {
-        // Saved offers are favourites, not applications.
-        this.applications.set(applications.filter((app) => app.statut !== 'a_postuler'));
+        this.applications.set(applications);
         this.loading.set(false);
       },
       error: () => {
@@ -41,6 +113,27 @@ export class TrackingComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  private normalize(value: string): string {
+    return value
+      .toLocaleLowerCase('fr')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  private dateValue(value: string): number {
+    const date = new Date(value).getTime();
+    return Number.isNaN(date) ? 0 : date;
+  }
+
+  resetFilters(): void {
+    this.search.set('');
+    this.statusFilter.set('');
+    this.modeFilter.set('');
+    this.cityFilter.set('');
+    this.sortBy.set('date-desc');
   }
 
   statusLabel(status: Statut): string {
@@ -65,5 +158,12 @@ export class TrackingComponent implements OnInit {
     };
 
     return classes[status] ?? 'bg-surface text-muted';
+  }
+
+  modeLabel(mode: Mode | ''): string {
+    if (mode === 'Sur site') return 'En personne';
+    if (mode === 'Hybride') return 'Hybride';
+    if (mode === 'À distance') return 'À distance';
+    return 'Mode non précisé';
   }
 }

@@ -1,35 +1,60 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, map, of, switchMap, tap } from 'rxjs';
+import { catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { Offer } from '../../core/models';
+import { FavoritesService } from '../../core/favorites.service';
+import { ApplicationView, ManagedOffer, StudentProfile } from '../../core/models';
+import { daysUntil } from '../../shared/files';
 import { FrDatePipe } from '../../shared/fr-date.pipe';
 import { StarsComponent } from '../../shared/stars.component';
-import { FavoritesService } from '../../core/favorites.service';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
+import { TPipe } from '../../shared/t.pipe';
+import { I18nService } from '../../core/i18n.service';
 @Component({
   selector: 'app-offer-detail',
   standalone: true,
-  imports: [RouterLink, StarsComponent, FrDatePipe],
+  imports: [TPipe, RouterLink, StarsComponent, FrDatePipe, StatusBadgeComponent],
   templateUrl: './offer-detail.component.html',
 })
 export class OfferDetailComponent {
+  private readonly i18n = inject(I18nService);
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-
   private readonly favorites = inject(FavoritesService);
-
   readonly auth = inject(AuthService);
 
-  readonly offer = signal<Offer | null>(null);
+  readonly offer = signal<ManagedOffer | null>(null);
+  readonly application = signal<ApplicationView | null>(null);
+  readonly profile = signal<StudentProfile | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly confirming = signal(false);
   readonly message = signal('');
   readonly messageIsError = signal(false);
+
+  readonly isFavorite = computed(() => {
+    const o = this.offer();
+    return o ? this.favorites.ids().includes(o.id) : false;
+  });
+
+  /** L'offre appartient à l'entreprise connectée (le statut n'est envoyé qu'à elle et à l'admin). */
+  readonly isOwnOffer = computed(() => this.auth.user()?.role === 'entreprise' && !!this.offer()?.statut);
+
+  readonly daysLeft = computed(() => {
+    const o = this.offer();
+    return o?.dateLimite ? daysUntil(o.dateLimite) : null;
+  });
+
+  readonly initials = computed(() =>
+    (this.offer()?.entreprise.nom ?? '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+  );
+
+  readonly closed = computed(() => (this.daysLeft() ?? 0) < 0);
 
   constructor() {
     this.route.paramMap
@@ -39,166 +64,89 @@ export class OfferDetailComponent {
           this.loading.set(true);
           this.error.set('');
           this.message.set('');
-          this.offer.set(null);
+          this.confirming.set(false);
         }),
         switchMap((id) =>
-          this.api.offer(id).pipe(
+          forkJoin({
+            offer: this.api.offer(id),
+            applications: this.auth.user()?.role === 'etudiant' ? this.api.applications() : of([] as ApplicationView[]),
+            profile: this.auth.user()?.role === 'etudiant'
+              ? this.api.profile().pipe(catchError(() => of(null)))
+              : of(null),
+          }).pipe(
             catchError((err) => {
-              // If the API does not know this offer, check localStorage.
-              const localOffer = this.findLocalOffer(id);
-
-              if (localOffer) {
-                return of(localOffer);
-              }
-
-              this.error.set(
-                err.status === 404
-                  ? 'Cette offre n’existe pas ou a été retirée.'
-                  : 'Impossible de charger l’offre.',
-              );
-
+              this.error.set(err.status === 404 ? 'Cette offre n’existe pas ou a été retirée.' : 'Impossible de charger l’offre.');
               return of(null);
             }),
           ),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((offer) => {
-        this.offer.set(offer);
+      .subscribe((result) => {
+        this.offer.set(result?.offer ?? null);
+        this.application.set(result?.applications.find((a) => a.offreId === result.offer.id) ?? null);
+        this.profile.set(result?.profile ?? null);
         this.loading.set(false);
       });
   }
 
-  private findLocalOffer(id: number): Offer | null {
-    try {
-      const stored = JSON.parse(localStorage.getItem('sillage_company_offers') || '[]');
-
-      if (!Array.isArray(stored)) return null;
-
-      const raw = stored.find((item: Record<string, any>) => Number(item.id) === id);
-
-      if (!raw) return null;
-
-      return {
-        id: Number(raw.id),
-        titre: String(raw.titre || ''),
-        type: String(raw.type || 'Stage'),
-        niveau: raw.niveau,
-        mode: raw.mode,
-        ville: String(raw.ville || ''),
-        dureeSemaines: Number(raw.dureeSemaines || 0),
-        remunere: Boolean(raw.remunere),
-        description: String(raw.description || ''),
-        missions: Array.isArray(raw.missions) ? raw.missions : [],
-        profil: Array.isArray(raw.profil) ? raw.profil : [],
-        publieLe: String(raw.publieLe || ''),
-        dateLimite: String(raw.dateLimite || ''),
-        entreprise: {
-          id: Number(raw.companyId || 1),
-          nom: this.auth.user()?.nom || 'Entreprise A',
-          secteur: 'Entreprise',
-          ville: String(raw.ville || ''),
-          note: null,
-          nbAvis: 0,
-        },
-      };
-    } catch {
-      return null;
-    }
+  private requireLogin(): boolean {
+    if (this.auth.isLoggedIn()) return true;
+    this.router.navigate(['/connexion'], { queryParams: { redirect: this.router.url } });
+    return false;
   }
-  isOwnOffer(): boolean {
+
+  toggleFavorite(): void {
     const offer = this.offer();
-    const user = this.auth.user();
-
-    if (!offer || !user || user.role !== 'entreprise') {
-      return false;
-    }
-
-    return offer.entreprise.nom === user.nom;
+    if (!offer || !this.requireLogin()) return;
+    this.favorites.toggle(offer.id).subscribe({
+      next: (saved) => this.say(saved ? 'Offre ajoutée à vos favoris.' : 'Offre retirée de vos favoris.'),
+      error: () => this.say('Action impossible. Réessayez.', true),
+    });
   }
 
-  saveFavorite(): void {
-    const offer = this.offer();
-    if (!offer) return;
-
-    if (!this.auth.isLoggedIn()) {
-      this.router.navigate(['/connexion'], {
-        queryParams: { redirect: this.router.url },
-      });
-      return;
-    }
-
-    if (this.auth.user()?.role !== 'etudiant') return;
-
-    const saved = this.favorites.toggle(offer.id);
-
-    this.messageIsError.set(false);
-    this.message.set(saved ? 'Offre ajoutée à vos favoris.' : 'Offre retirée de vos favoris.');
+  /** Étape 1 : afficher le récapitulatif (profil et CV joints). */
+  startApply(): void {
+    if (!this.requireLogin()) return;
+    this.message.set('');
+    this.confirming.set(true);
   }
-  isFavorite(): boolean {
-    const offer = this.offer();
-    return offer ? this.favorites.has(offer.id) : false;
-  }
-  showDeleteDemo(): void {
-    if (!this.isOwnOffer()) return;
 
-    this.messageIsError.set(false);
-    this.message.set(
-      'Fonctionnalité de démonstration : la suppression des offres sera disponible prochainement.',
-    );
-  }
+  /** Étape 2 : envoyer (ou garder pour plus tard). */
   act(statut: 'envoyee' | 'a_postuler'): void {
     const offer = this.offer();
-    if (!offer) return;
-
-    if (!this.auth.isLoggedIn()) {
-      this.router.navigate(['/connexion'], {
-        queryParams: { redirect: this.router.url },
-      });
-      return;
-    }
-
-    // Locally created offers are demo-only and are not stored by the API.
-    const isLocalOffer = this.isLocalOffer(offer.id);
-
-    if (isLocalOffer) {
-      this.messageIsError.set(false);
-      this.message.set(
-        'Cette offre est une offre de démonstration : la candidature en ligne n’est pas activée.',
-      );
-      return;
-    }
+    if (!offer || !this.requireLogin()) return;
 
     this.busy.set(true);
-    this.message.set('');
-
     this.api.apply(offer.id, statut).subscribe({
-      next: () => {
-        this.messageIsError.set(false);
-        this.message.set(
-          statut === 'envoyee'
-            ? 'Candidature enregistrée. Suivez-la dans « Mes candidatures ».'
-            : 'Offre enregistrée dans la colonne « À postuler ».',
-        );
+      next: (app) => {
+        this.application.set(app);
+        this.confirming.set(false);
         this.busy.set(false);
+        this.say(
+          statut === 'envoyee'
+            ? 'Candidature envoyée ! Suivez-la dans « Mes candidatures ».'
+            : 'Offre enregistrée dans « Mes candidatures ».',
+        );
       },
       error: (err) => {
-        this.messageIsError.set(true);
-        this.message.set(err.error?.message ?? 'Une erreur est survenue. Réessayez.');
         this.busy.set(false);
+        this.say(err.error?.message ?? 'Une erreur est survenue. Réessayez.', true);
       },
     });
   }
 
-  private isLocalOffer(id: number): boolean {
-    try {
-      const stored = JSON.parse(localStorage.getItem('sillage_company_offers') || '[]');
+  archive(): void {
+    const offer = this.offer();
+    if (!offer || !confirm(this.i18n.t('Archiver cette offre ? Elle ne sera plus visible, les candidatures sont conservées.'))) return;
+    this.api.archiveOffer(offer.id).subscribe({
+      next: () => this.router.navigate(['/espace-entreprise/offres']),
+      error: (err) => this.say(err.error?.message ?? 'Archivage impossible.', true),
+    });
+  }
 
-      return (
-        Array.isArray(stored) && stored.some((item: Record<string, any>) => Number(item.id) === id)
-      );
-    } catch {
-      return false;
-    }
+  private say(text: string, isError = false): void {
+    this.messageIsError.set(isError);
+    this.message.set(text);
   }
 }

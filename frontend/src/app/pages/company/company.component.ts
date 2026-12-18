@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, map, of, switchMap, tap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -10,12 +10,13 @@ import { FrDatePipe } from '../../shared/fr-date.pipe';
 import { OfferCardComponent } from '../../shared/offer-card.component';
 import { StarsComponent } from '../../shared/stars.component';
 
+import { TPipe } from '../../shared/t.pipe';
 type Tab = 'presentation' | 'offres' | 'avis';
 
 @Component({
   selector: 'app-company',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, OfferCardComponent, StarsComponent, FrDatePipe],
+  imports: [TPipe, ReactiveFormsModule, FormsModule, RouterLink, OfferCardComponent, StarsComponent, FrDatePipe],
   templateUrl: './company.component.html',
 })
 export class CompanyComponent {
@@ -29,7 +30,9 @@ export class CompanyComponent {
   readonly company = signal<CompanyDetail | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
-  readonly tab = signal<Tab>('avis');
+  readonly tab = signal<Tab>(
+    (['presentation', 'offres', 'avis'] as Tab[]).find((t) => t === this.route.snapshot.queryParamMap.get('onglet')) ?? 'avis',
+  );
 
   readonly reviewForm = this.fb.nonNullable.group({
     encadrement: [0, Validators.min(1)],
@@ -43,6 +46,11 @@ export class CompanyComponent {
   readonly sending = signal(false);
   readonly reviewSent = signal(false);
   readonly reviewError = signal('');
+
+  readonly reporting = signal<number | null>(null);
+  readonly reported = signal<number[]>([]);
+  readonly reportError = signal('');
+  reportMotif = '';
 
   constructor() {
     this.route.paramMap
@@ -67,6 +75,21 @@ export class CompanyComponent {
         this.company.set(company);
         this.loading.set(false);
       });
+  }
+
+  initials(nom: string): string {
+    return nom.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  }
+
+  report(reviewId: number): void {
+    this.reportError.set('');
+    this.api.reportReview(reviewId, this.reportMotif).subscribe({
+      next: () => {
+        this.reported.update((ids) => [...ids, reviewId]);
+        this.reporting.set(null);
+      },
+      error: (err) => this.reportError.set(err.error?.message ?? 'Signalement impossible.'),
+    });
   }
 
   setTab(tab: Tab): void {

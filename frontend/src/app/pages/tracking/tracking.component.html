@@ -1,39 +1,32 @@
-<div class="flex flex-wrap items-end justify-between gap-4">
-  <div>
-    <p class="text-sm font-semibold uppercase tracking-wide text-sillage">Espace étudiant</p>
-    <h1 class="mt-1 text-2xl font-bold">Mes candidatures</h1>
-    <p class="mt-1 text-sm text-muted">
-      Retrouvez les offres auxquelles vous avez réellement postulé.
-    </p>
-  </div>
 
-  <a routerLink="/offres" class="btn-primary">Découvrir les offres</a>
-</div>
+<app-space-layout titre="Mes candidatures" sousTitre="Suivez vos candidatures et retrouvez facilement leur évolution.">
+<a actions routerLink="/offres" class="btn-primary">{{ 'Découvrir les offres' | t }}</a>
 
-<div class="mt-6 grid gap-3 sm:grid-cols-3">
+<!-- Statistics -->
+<div class="grid gap-3 sm:grid-cols-3">
   <div class="card p-4">
-    <p class="text-sm text-muted">Total des candidatures</p>
+    <p class="text-sm text-muted">{{ 'Total des candidatures' | t }}</p>
     <p class="mt-1 text-2xl font-bold">{{ total }}</p>
   </div>
+
   <div class="card p-4">
-    <p class="text-sm text-muted">En attente / envoyées</p>
-    <p class="mt-1 text-2xl font-bold">
-      {{ sentCount }}
-    </p>
+    <p class="text-sm text-muted">{{ 'Envoyées' | t }}</p>
+    <p class="mt-1 text-2xl font-bold">{{ sentCount }}</p>
   </div>
+
   <div class="card p-4">
-    <p class="text-sm text-muted">Entretiens</p>
-    <p class="mt-1 text-2xl font-bold">
-      {{ interviewCount }}
-    </p>
+    <p class="text-sm text-muted">{{ 'Entretiens' | t }}</p>
+    <p class="mt-1 text-2xl font-bold">{{ interviewCount }}</p>
   </div>
 </div>
 
 @if (loading()) {
-  <p class="mt-6 text-sm text-muted">Chargement de vos candidatures…</p>
+  <p class="mt-6 text-sm text-muted">
+    {{ 'Chargement de vos candidatures…' | t }}
+  </p>
 } @else if (error()) {
   <p class="mt-6 rounded-champ bg-rose-50 p-4 text-sm text-rose-700">
-    {{ error() }}
+    {{ error() | t }}
   </p>
 } @else if (applications().length === 0) {
   <div class="card mt-6 px-6 py-12 text-center">
@@ -42,42 +35,204 @@
     >
       <span aria-hidden="true">📄</span>
     </div>
-    <h2 class="mt-4 text-lg font-bold">Aucune candidature pour le moment</h2>
+
+    <h2 class="mt-4 text-lg font-bold">
+      {{ 'Aucune candidature pour le moment' | t }}
+    </h2>
+
     <p class="mx-auto mt-2 max-w-md text-sm text-muted">
-      Lorsque vous postulerez à une offre, elle apparaîtra ici. Les offres que vous souhaitez garder
-      pour plus tard se trouvent dans vos favoris.
+      {{ 'Lorsque vous postulerez à une offre, elle apparaîtra ici. Les offres que vous souhaitez garder pour plus tard se trouvent dans vos favoris.' | t }}
     </p>
-    <a routerLink="/offres" class="btn-primary mt-5">Explorer les offres</a>
+
+    <a routerLink="/offres" class="btn-primary mt-5">
+      {{ 'Explorer les offres' | t }}
+    </a>
   </div>
 } @else {
-  <div class="mt-6 space-y-3">
-    @for (app of applications(); track app.id) {
-      <article class="card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+  <!-- Search and filters -->
+  <section class="card mt-6 space-y-5 p-5" [attr.aria-label]="'Recherche et filtres' | t">
+    <div>
+      <h2 class="font-bold">{{ 'Rechercher et filtrer' | t }}</h2>
+      <p class="mt-1 text-sm text-muted">
+        {{ 'Retrouvez une candidature selon son statut, sa localisation ou son entreprise.' | t }}
+      </p>
+    </div>
+
+    <!-- Search -->
+    <div>
+      <label for="tracking-search" class="label">{{ 'Recherche' | t }}</label>
+      <div class="relative">
+        <input
+          id="tracking-search"
+          type="search"
+          class="field"
+          [placeholder]="'Nom du poste, entreprise, ville...' | t"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <label for="tracking-status" class="label">{{ 'Statut' | t }}</label>
+        <select
+          id="tracking-status"
+          class="field"
+          [value]="statusFilter()"
+          (change)="statusFilter.set($any($event.target).value)"
+        >
+          <option value="">{{ 'Tous les statuts' | t }}</option>
+          <option value="a_postuler">{{ 'Enregistrée' | t }}</option>
+          <option value="envoyee">{{ 'Envoyée' | t }}</option>
+          <option value="entretien">{{ 'Entretien' | t }}</option>
+          <option value="acceptee">{{ 'Acceptée' | t }}</option>
+          <option value="refusee">{{ 'Refusée' | t }}</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="tracking-mode" class="label">{{ 'Mode de travail' | t }}</label>
+        <select
+          id="tracking-mode"
+          class="field"
+          [value]="modeFilter()"
+          (change)="modeFilter.set($any($event.target).value)"
+        >
+          <option value="">{{ 'Tous les modes' | t }}</option>
+          <option value="Sur site">{{ 'En personne' | t }}</option>
+          <option value="Hybride">{{ 'Hybride' | t }}</option>
+          <option value="À distance">{{ 'À distance' | t }}</option>
+        </select>
+      </div>
+
+      <div>
+        <label for="tracking-city" class="label">{{ 'Ville' | t }}</label>
+        <select
+          id="tracking-city"
+          class="field"
+          [value]="cityFilter()"
+          (change)="cityFilter.set($any($event.target).value)"
+        >
+          <option value="">{{ 'Toutes les villes' | t }}</option>
+          @for (city of cities(); track city) {
+            <option [value]="city">{{ city }}</option>
+          }
+        </select>
+      </div>
+
+      <div>
+        <label for="tracking-sort" class="label">{{ 'Trier par' | t }}</label>
+        <select
+          id="tracking-sort"
+          class="field"
+          [value]="sortBy()"
+          (change)="sortBy.set($any($event.target).value)"
+        >
+          <option value="date-desc">{{ 'Date : plus récente' | t }}</option>
+          <option value="date-asc">{{ 'Date : plus ancienne' | t }}</option>
+          <option value="name-asc">{{ 'Offre : A → Z' | t }}</option>
+          <option value="name-desc">{{ 'Offre : Z → A' | t }}</option>
+          <option value="company-asc">{{ 'Entreprise : A → Z' | t }}</option>
+          <option value="company-desc">{{ 'Entreprise : Z → A' | t }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-bordure pt-4">
+      <p class="text-sm text-muted" aria-live="polite">
+        <strong class="text-encre">{{ filteredApplications().length }}</strong>
+        {{ 'résultat(s) sur' | t }} {{ total }} {{ 'candidature(s)' | t }}
+      </p>
+
+      <button
+        type="button"
+        class="text-sm font-semibold text-sillage hover:underline"
+        (click)="resetFilters()"
+      >
+        {{ 'Réinitialiser les filtres' | t }}
+      </button>
+    </div>
+  </section>
+
+  <!-- Application results -->
+  <section class="mt-5 space-y-3" [attr.aria-label]="'Liste des candidatures' | t">
+    @for (app of filteredApplications(); track app.id) {
+      <article
+        class="card flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center"
+      >
         <div class="min-w-0">
-          <a [routerLink]="['/offres', app.offreId]" class="font-semibold hover:text-sillage">
+          <a
+            [routerLink]="['/offres', app.offreId]"
+            class="font-semibold hover:text-sillage"
+          >
             {{ app.titre }}
           </a>
-          <p class="mt-1 text-sm text-muted">{{ app.entreprise }}</p>
-          <p class="mt-2 text-xs text-muted">Candidature envoyée le {{ app.creeLe | frDate }}</p>
+
+          <p class="mt-1 text-sm font-medium text-muted">
+            {{ app.entreprise }}
+          </p>
+
+          <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+            @if (app.ville) {
+              <span class="inline-flex items-center gap-1">
+                <span aria-hidden="true">📍</span>
+                {{ app.ville }}
+              </span>
+            }
+
+            @if (app.mode) {
+              <span class="inline-flex items-center gap-1">
+                <span aria-hidden="true">💼</span>
+                {{ modeLabel(app.mode) | t }}
+              </span>
+            }
+
+            <span>
+              {{ (app.statut === 'a_postuler' ? 'Enregistrée le' : 'Candidature envoyée le') | t }} {{ app.creeLe | frDate }}
+            </span>
+          </div>
         </div>
 
-        <div class="flex shrink-0 items-center gap-3">
+        <div class="flex shrink-0 flex-wrap items-center gap-3">
           <span class="chip" [class]="statusClass(app.statut)">
-            {{ statusLabel(app.statut) }}
+            {{ statusLabel(app.statut) | t }}
           </span>
+
           <a
             [routerLink]="['/offres', app.offreId]"
             class="text-sm font-semibold text-sillage hover:underline"
           >
-            Voir l’offre
+            {{ 'Voir l’offre' | t }}
           </a>
         </div>
       </article>
+    } @empty {
+      <div class="card px-6 py-10 text-center">
+        <div class="text-3xl" aria-hidden="true">🔎</div>
+
+        <h2 class="mt-3 font-bold">
+          {{ 'Aucune candidature correspondante' | t }}
+        </h2>
+
+        <p class="mt-1 text-sm text-muted">
+          {{ 'Essayez de modifier votre recherche ou de retirer certains filtres.' | t }}
+        </p>
+
+        <button
+          type="button"
+          class="btn-secondary mt-4"
+          (click)="resetFilters()"
+        >
+          {{ 'Effacer les filtres' | t }}
+        </button>
+      </div>
     }
-  </div>
+  </section>
 }
 
 <p class="mt-5 text-xs text-muted">
-  Les statuts sont communiqués et mis à jour par les entreprises. Vous ne pouvez pas modifier
-  vous-même l’état de votre candidature.
+  {{ 'Les statuts sont communiqués et mis à jour par les entreprises. Vous ne pouvez pas modifier vous-même l’état de votre candidature.' | t }}
 </p>
+</app-space-layout>

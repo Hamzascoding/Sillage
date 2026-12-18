@@ -1,381 +1,210 @@
-
 import { Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { FormArray, FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ApiService } from '../../core/api.service';
+import { ManagedOffer, Mode, Niveau, OfferPayload } from '../../core/models';
+import { SpaceLayoutComponent } from '../../shared/space-layout.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
+import { TPipe } from '../../shared/t.pipe';
+const TYPES = ['Formation humaine', 'Stage d’ingénieur', 'PFE', 'Stage d’été'];
+
+/** Création et modification d'une offre (brouillon ou publication immédiate). */
 @Component({
   selector: 'app-offer-create',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [TPipe, ReactiveFormsModule, RouterLink, SpaceLayoutComponent, StatusBadgeComponent],
   template: `
-    <div class="mx-auto max-w-4xl space-y-6">
+    <app-space-layout [titre]="editId ? 'Modifier l’offre' : 'Nouvelle offre'" sousTitre="Les champs marqués * sont obligatoires. L’offre est publiée dès que vous l’enregistrez.">
+      <a actions routerLink="/espace-entreprise/offres" class="btn-secondary">{{ 'Retour à mes offres' | t }}</a>
 
-      <nav class="text-sm text-muted">
-        <a routerLink="/espace-entreprise" class="hover:text-sillage">
-          Espace entreprise
-        </a>
-        <span class="mx-2">›</span>
-        <span>Nouvelle offre</span>
-      </nav>
-
-      <header>
-        <p class="text-sm font-semibold uppercase tracking-wider text-sillage">
-          Publication
-        </p>
-        <h1 class="mt-2 text-3xl font-bold">Créer une offre</h1>
-        <p class="mt-2 text-muted">
-          Présentez votre opportunité et trouvez les meilleurs candidats.
-        </p>
-      </header>
-
-      @if (success()) {
-        <div class="card space-y-4 p-8 text-center">
-          <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-valide/10 text-3xl text-valide">
-            ✓
-          </div>
-          <h2 class="text-2xl font-bold">Offre créée avec succès !</h2>
-          <p class="text-muted">
-            Votre offre a été enregistrée dans votre espace entreprise.
-          </p>
-          <a routerLink="/espace-entreprise" class="btn-primary inline-flex">
-            Retour au tableau de bord
-          </a>
-        </div>
+      @if (loading()) {
+        <p class="text-muted">{{ 'Chargement…' | t }}</p>
       } @else {
+        @if (existing(); as o) {
+          <p class="mb-4 text-sm">{{ 'Statut actuel :' | t }} <app-status-badge [statut]="o.statut" kind="offre" />
+            @if (o.statut === 'rejetee') { <span class="text-muted"> {{ '· retirée par l’administration du site.' | t }}</span> }
+          </p>
+        }
 
-        <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-6">
-
-          <!-- Section 1 -->
-          <section class="card space-y-5 p-6">
-            <div>
-              <span class="text-xs font-bold text-sillage">01 — INFORMATIONS GÉNÉRALES</span>
-              <h2 class="mt-1 text-xl font-bold">Présentation de l'offre</h2>
-              <p class="mt-1 text-sm text-muted">
-                Les informations principales de votre opportunité.
-              </p>
-            </div>
-
-            <div>
-              <label class="label" for="titre">Titre de l'offre *</label>
-              <input id="titre" class="field"
-                     [class.border-rose-500]="isInvalid('titre')"
-                     [class.bg-rose-50]="isInvalid('titre')"
-                     [attr.aria-invalid]="isInvalid('titre')"
-                     formControlName="titre"
-                     placeholder="Ex. : Stage PFE - Développeur Full Stack"
-                     maxlength="100" />
-              @if (isInvalid('titre')) {
-                <p class="mt-1 text-sm text-rose-600" role="alert">
-                  @if (form.controls.titre.hasError('required')) {
-                    Le titre est obligatoire.
-                  } @else {
-                    Le titre doit contenir entre 5 et 100 caractères.
-                  }
-                </p>
-              }
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="label" for="type">Type de stage *</label>
-                <select id="type" class="field"
-                        [class.border-rose-500]="isInvalid('type')"
-                        [class.bg-rose-50]="isInvalid('type')"
-                        formControlName="type">
-                  <option value="">Sélectionner...</option>
-                  <option value="Stage d'été">Stage d'été</option>
-                  <option value="Stage de formation humaine">Formation humaine</option>
-                  <option value="Stage ingénieur">Stage ingénieur</option>
-                  <option value="Stage PFE">Stage PFE</option>
-                </select>
-                @if (isInvalid('type')) {
-                  <p class="mt-1 text-sm text-rose-600" role="alert">
-                    Veuillez sélectionner un type de stage.
-                  </p>
-                }
-              </div>
-
-              <div>
-                <label class="label" for="niveau">Niveau recherché *</label>
-                <select id="niveau" class="field"
-                        [class.border-rose-500]="isInvalid('niveau')"
-                        [class.bg-rose-50]="isInvalid('niveau')"
-                        formControlName="niveau">
-                  <option value="">Sélectionner...</option>
-                  <option value="1re année">1re année</option>
-                  <option value="2e année">2e année</option>
-                  <option value="PFE">PFE</option>
-                </select>
-                @if (isInvalid('niveau')) {
-                  <p class="mt-1 text-sm text-rose-600" role="alert">
-                    Veuillez sélectionner un niveau.
-                  </p>
-                }
-              </div>
-            </div>
-          </section>
-
-          <!-- Section 2 -->
-          <section class="card space-y-5 p-6">
-            <div>
-              <span class="text-xs font-bold text-sillage">02 — CONDITIONS</span>
-              <h2 class="mt-1 text-xl font-bold">Modalités du stage</h2>
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="label" for="mode">Mode de travail *</label>
-                <select id="mode" class="field"
-                        [class.border-rose-500]="isInvalid('mode')"
-                        [class.bg-rose-50]="isInvalid('mode')"
-                        formControlName="mode">
-                  <option value="">Sélectionner...</option>
-                  <option value="Sur site">Sur site</option>
-                  <option value="Hybride">Hybride</option>
-                  <option value="À distance">À distance</option>
-                </select>
-                @if (isInvalid('mode')) {
-                  <p class="mt-1 text-sm text-rose-600" role="alert">
-                    Veuillez sélectionner un mode de travail.
-                  </p>
-                }
-              </div>
-
-              <div>
-                <label class="label" for="ville">Ville *</label>
-                <input id="ville" class="field"
-                       [class.border-rose-500]="isInvalid('ville')"
-                       [class.bg-rose-50]="isInvalid('ville')"
-                       formControlName="ville"
-                       placeholder="Ex. : Tunis" />
-                @if (isInvalid('ville')) {
-                  <p class="mt-1 text-sm text-rose-600" role="alert">
-                    Veuillez indiquer une ville.
-                  </p>
-                }
-              </div>
-
-              <div>
-                <label class="label" for="duree">Durée (semaines) *</label>
-                <input id="duree" type="number" min="1" max="52"
-                       class="field"
-                       [class.border-rose-500]="isInvalid('dureeSemaines')"
-                       [class.bg-rose-50]="isInvalid('dureeSemaines')"
-                       formControlName="dureeSemaines" />
-                @if (isInvalid('dureeSemaines')) {
-                  <p class="mt-1 text-sm text-rose-600" role="alert">
-                    La durée doit être comprise entre 1 et 52 semaines.
-                  </p>
-                }
-              </div>
-
-              <div>
-                <label class="label" for="dateLimite">Date limite de candidature *</label>
-                <input id="dateLimite" type="date" class="field"
-                       [min]="today"
-                       [class.border-rose-500]="isInvalid('dateLimite')"
-                       [class.bg-rose-50]="isInvalid('dateLimite')"
-                       formControlName="dateLimite" />
-                @if (isInvalid('dateLimite')) {
-                  <p class="mt-1 text-sm text-rose-600" role="alert">
-                    Veuillez choisir une date valide dans le futur.
-                  </p>
-                }
-              </div>
-            </div>
-
-            <label class="flex cursor-pointer items-center justify-between rounded-xl border border-bordure p-4">
-              <div>
-                <p class="font-semibold">Stage rémunéré</p>
-                <p class="text-sm text-muted">
-                  Proposer une gratification au stagiaire.
-                </p>
-              </div>
-              <input type="checkbox" formControlName="remunere"
-                     class="h-5 w-5 accent-[#2443D6]" />
+        <form [formGroup]="form" (ngSubmit)="save(false)" class="space-y-6" novalidate>
+          <section class="card grid gap-4 p-5 sm:grid-cols-2">
+            <h2 class="text-lg font-semibold sm:col-span-2">{{ 'L’essentiel' | t }}</h2>
+            <label class="sm:col-span-2">
+              <span class="label">{{ 'Titre du sujet *' | t }}</span>
+              <input class="field" formControlName="titre" [placeholder]="'Ex. Détection d’anomalies réseau par machine learning' | t" [class.field-error]="invalid('titre')" />
+              @if (invalid('titre')) { <span class="text-xs text-elan-profond">{{ 'Indiquez un titre (5 caractères minimum).' | t }}</span> }
+            </label>
+            <label>
+              <span class="label">{{ 'Type de stage *' | t }}</span>
+              <select class="field" formControlName="type">
+                @for (t of types; track t) { <option [value]="t">{{ t | t }}</option> }
+              </select>
+            </label>
+            <label>
+              <span class="label">{{ 'Niveau visé *' | t }}</span>
+              <select class="field" formControlName="niveau">
+                @for (n of niveaux; track n) { <option [value]="n">{{ n | t }}</option> }
+              </select>
+            </label>
+            <label>
+              <span class="label">{{ 'Mode de travail *' | t }}</span>
+              <select class="field" formControlName="mode">
+                @for (m of modes; track m) { <option [value]="m">{{ m | t }}</option> }
+              </select>
+            </label>
+            <label>
+              <span class="label">{{ 'Ville *' | t }}</span>
+              <input class="field" formControlName="ville" list="villes" [class.field-error]="invalid('ville')" />
+              <datalist id="villes">
+                @for (v of villes; track v) { <option [value]="v"></option> }
+              </datalist>
+            </label>
+            <label>
+              <span class="label">{{ 'Durée (semaines) *' | t }}</span>
+              <input type="number" min="1" max="52" class="field" formControlName="dureeSemaines" [class.field-error]="invalid('dureeSemaines')" />
+            </label>
+            <label>
+              <span class="label">{{ 'Date limite de candidature *' | t }}</span>
+              <input type="date" class="field" formControlName="dateLimite" [min]="today" [class.field-error]="invalid('dateLimite')" />
+            </label>
+            <label class="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
+              <input type="checkbox" formControlName="remunere" /> {{ 'Stage gratifié (rémunéré)' | t }}
             </label>
           </section>
 
-          <!-- Section 3 -->
-          <section class="card space-y-5 p-6">
-            <div>
-              <span class="text-xs font-bold text-sillage">03 — DESCRIPTION</span>
-              <h2 class="mt-1 text-xl font-bold">Description du poste</h2>
-            </div>
+          <section class="card space-y-4 p-5">
+            <h2 class="text-lg font-semibold">{{ 'Description' | t }}</h2>
+            <label class="block">
+              <span class="label">{{ 'Contexte et objectif *' | t }}</span>
+              <textarea rows="4" class="field" formControlName="description" [class.field-error]="invalid('description')"></textarea>
+              @if (invalid('description')) { <span class="text-xs text-elan-profond">{{ '20 caractères minimum.' | t }}</span> }
+            </label>
 
-            <div>
-              <label class="label" for="description">Description détaillée *</label>
-              <textarea id="description" rows="5" maxlength="1500"
-                        class="field resize-y"
-                        [class.border-rose-500]="isInvalid('description')"
-                        [class.bg-rose-50]="isInvalid('description')"
-                        formControlName="description"
-                        placeholder="Présentez votre entreprise, le contexte du stage et les objectifs..."></textarea>
-              @if (isInvalid('description')) {
-                <p class="mt-1 text-sm text-rose-600" role="alert">
-                  @if (form.controls.description.hasError('required')) {
-                    La description est obligatoire.
-                  } @else {
-                    La description doit contenir au moins 30 caractères.
+            @for (list of lists; track list.key) {
+              <fieldset>
+                <legend class="label">{{ list.label | t }}</legend>
+                <div class="space-y-2">
+                  @for (ctrl of arr(list.key).controls; track $index; let i = $index) {
+                    <div class="flex gap-2">
+                      <input class="field" [formControl]="ctrl" [attr.aria-label]="(list.label | t) + ' ' + (i + 1)" [placeholder]="(list.placeholder) | t" />
+                      <button type="button" class="rounded-champ px-3 text-muted hover:bg-surface" (click)="removeLine(list.key, i)" [attr.aria-label]="'Supprimer la ligne {n}' | t: { n: i + 1 }" [disabled]="arr(list.key).length === 1">✕</button>
+                    </div>
                   }
-                </p>
-              }
-              <p class="mt-1 text-right text-xs text-muted">
-                {{ form.controls.description.value.length }}/1500
-              </p>
-            </div>
-
-            <div>
-              <label class="label" for="missions">Missions principales *</label>
-              <textarea id="missions" rows="4" class="field resize-y"
-                        [class.border-rose-500]="isInvalid('missions')"
-                        [class.bg-rose-50]="isInvalid('missions')"
-                        formControlName="missions"
-                        placeholder="Une mission par ligne&#10;Développer des fonctionnalités&#10;Participer aux réunions techniques"></textarea>
-              @if (isInvalid('missions')) {
-                <p class="mt-1 text-sm text-rose-600" role="alert">
-                  Ajoutez au moins une mission.
-                </p>
-              }
-              <p class="mt-1 text-xs text-muted">
-                Saisissez une mission par ligne.
-              </p>
-            </div>
-
-            <div>
-              <label class="label" for="profil">Profil recherché *</label>
-              <textarea id="profil" rows="4" class="field resize-y"
-                        [class.border-rose-500]="isInvalid('profil')"
-                        [class.bg-rose-50]="isInvalid('profil')"
-                        formControlName="profil"
-                        placeholder="Une compétence par ligne&#10;Maîtrise de JavaScript&#10;Connaissances en SQL"></textarea>
-              @if (isInvalid('profil')) {
-                <p class="mt-1 text-sm text-rose-600" role="alert">
-                  Ajoutez au moins une compétence ou qualité.
-                </p>
-              }
-              <p class="mt-1 text-xs text-muted">
-                Saisissez une compétence ou qualité par ligne.
-              </p>
-            </div>
+                </div>
+                <button type="button" class="mt-2 text-sm font-semibold text-sillage hover:underline" (click)="addLine(list.key)">{{ '+ Ajouter une ligne' | t }}</button>
+              </fieldset>
+            }
           </section>
 
-          @if (error()) {
-            <div class="rounded-xl bg-rose-50 p-4 text-sm font-semibold text-rose-700"
-                 role="alert">
-              {{ error() }}
-            </div>
-          }
+          @if (error()) { <p class="rounded-champ bg-rose-50 p-3 text-sm font-semibold text-rose-700" role="alert">{{ error() | t }}</p> }
 
-          <div class="flex flex-col-reverse justify-between gap-3 sm:flex-row">
-            <a routerLink="/espace-entreprise" class="btn-secondary text-center">
-              Annuler
-            </a>
-
-            <button type="submit" class="btn-primary" [disabled]="submitting()">
-              {{ submitting() ? 'Publication...' : 'Publier mon offre →' }}
-            </button>
+          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" class="btn-secondary" [disabled]="saving()" (click)="save(true)">{{ 'Enregistrer en brouillon' | t }}</button>
+            <button type="submit" class="btn-primary" [disabled]="saving()">{{ (saving() ? 'Envoi…' : 'Publier l’offre') | t }}</button>
           </div>
-
-          <p class="text-center text-xs text-muted">
-            * Champs obligatoires
-          </p>
-
         </form>
       }
-    </div>
+    </app-space-layout>
   `,
 })
 export class OfferCreateComponent {
+  private readonly api = inject(ApiService);
   private readonly fb = inject(FormBuilder);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
-  readonly success = signal(false);
-  readonly submitting = signal(false);
-  readonly error = signal('');
-
+  readonly types = TYPES;
+  readonly niveaux: Niveau[] = ['1re année', '2e année', 'PFE'];
+  readonly modes: Mode[] = ['Sur site', 'Hybride', 'À distance'];
+  readonly villes = ['Tunis', 'Ariana', 'Ben Arous', 'La Marsa', 'Sousse', 'Sfax', 'Monastir', 'Nabeul', 'Bizerte', 'Gabès'];
   readonly today = new Date().toISOString().slice(0, 10);
+  readonly lists = [
+    { key: 'missions' as const, label: 'Missions', placeholder: 'Ex. Collecter et nettoyer les données' },
+    { key: 'profil' as const, label: 'Profil recherché', placeholder: 'Ex. Python, notions de réseaux' },
+  ];
+
+  readonly editId = Number(this.route.snapshot.paramMap.get('id')) || null;
+  readonly loading = signal(!!this.editId);
+  readonly saving = signal(false);
+  readonly error = signal('');
+  readonly existing = signal<ManagedOffer | null>(null);
 
   readonly form = this.fb.nonNullable.group({
-    titre: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(100)]],
-    type: ['', Validators.required],
-    niveau: ['', Validators.required],
-    mode: ['', Validators.required],
-    ville: ['', Validators.required],
-    dureeSemaines: [8, [Validators.required, Validators.min(1), Validators.max(52)]],
-    remunere: [false],
+    titre: ['', [Validators.required, Validators.minLength(5)]],
+    type: [TYPES[2]],
+    niveau: ['PFE' as Niveau],
+    mode: ['Hybride' as Mode],
+    ville: ['Tunis', Validators.required],
+    dureeSemaines: [24, [Validators.required, Validators.min(1), Validators.max(52)]],
     dateLimite: ['', Validators.required],
-    description: ['', [Validators.required, Validators.minLength(30), Validators.maxLength(1500)]],
-    missions: ['', Validators.required],
-    profil: ['', Validators.required],
+    remunere: [true],
+    description: ['', [Validators.required, Validators.minLength(20)]],
+    missions: this.fb.array([this.fb.nonNullable.control('')]),
+    profil: this.fb.array([this.fb.nonNullable.control('')]),
   });
 
-  isInvalid(name: string): boolean {
-    const control = this.form.get(name);
-    return !!control && control.invalid && (control.touched || control.dirty);
+  constructor() {
+    if (this.editId) {
+      this.api.offer(this.editId).subscribe({
+        next: (offer) => {
+          this.existing.set(offer);
+          this.form.patchValue({ ...offer });
+          for (const key of ['missions', 'profil'] as const) {
+            const values = offer[key].length ? offer[key] : [''];
+            this.form.setControl(key, this.fb.array(values.map((v) => this.fb.nonNullable.control(v))));
+          }
+          this.loading.set(false);
+        },
+        error: () => {
+          this.error.set('Offre introuvable.');
+          this.loading.set(false);
+        },
+      });
+    }
   }
 
-  submit(): void {
-    this.error.set('');
+  arr(key: 'missions' | 'profil'): FormArray<FormControl<string>> {
+    return this.form.controls[key];
+  }
 
-    const value = this.form.getRawValue();
+  addLine(key: 'missions' | 'profil'): void {
+    this.arr(key).push(this.fb.nonNullable.control(''));
+  }
 
-    // Also reject fields containing only spaces or line breaks.
-    const missions = value.missions.split('\n').map(x => x.trim()).filter(Boolean);
-    const profil = value.profil.split('\n').map(x => x.trim()).filter(Boolean);
+  removeLine(key: 'missions' | 'profil', index: number): void {
+    if (this.arr(key).length > 1) this.arr(key).removeAt(index);
+  }
 
-    if (!missions.length) {
-      this.form.controls.missions.setErrors({ required: true });
-    }
+  invalid(name: keyof typeof this.form.controls): boolean {
+    const c = this.form.controls[name];
+    return c.invalid && c.touched;
+  }
 
-    if (!profil.length) {
-      this.form.controls.profil.setErrors({ required: true });
-    }
-
+  save(brouillon: boolean): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      this.error.set('Veuillez corriger les champs signalés en rouge.');
-      document.querySelector('.border-rose-500')?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
+      this.error.set('Vérifiez les champs signalés.');
       return;
     }
+    const v = this.form.getRawValue();
+    const payload: OfferPayload = {
+      ...v,
+      dureeSemaines: Number(v.dureeSemaines),
+      missions: v.missions.map((m) => m.trim()).filter(Boolean),
+      profil: v.profil.map((p) => p.trim()).filter(Boolean),
+      brouillon,
+    };
 
-    if (value.dateLimite < this.today) {
-      this.form.controls.dateLimite.setErrors({ past: true });
-      this.form.controls.dateLimite.markAsTouched();
-      this.error.set('La date limite doit être dans le futur.');
-      return;
-    }
-
-    this.submitting.set(true);
-
-    try {
-      const key = 'sillage_company_offers';
-      const existing = JSON.parse(localStorage.getItem(key) || '[]');
-
-      if (!Array.isArray(existing)) {
-        throw new Error('Données invalides');
-      }
-
-      const offer = {
-        id: Date.now(),
-        ...value,
-        missions,
-        profil,
-        companyId: 1,
-        publieLe: this.today,
-        source: 'demo',
-      };
-
-      existing.push(offer);
-      localStorage.setItem(key, JSON.stringify(existing));
-
-      this.success.set(true);
-    } catch {
-      this.error.set('Impossible d’enregistrer cette offre dans le navigateur.');
-    } finally {
-      this.submitting.set(false);
-    }
+    this.saving.set(true);
+    this.error.set('');
+    const request = this.editId ? this.api.updateOffer(this.editId, payload) : this.api.createOffer(payload);
+    request.subscribe({
+      next: () => this.router.navigate(['/espace-entreprise/offres']),
+      error: (err) => {
+        this.error.set(err.error?.message ?? 'Enregistrement impossible.');
+        this.saving.set(false);
+      },
+    });
   }
 }

@@ -5,10 +5,11 @@ import { ApiService } from '../../core/api.service';
 import { Offer } from '../../core/models';
 import { OfferCardComponent } from '../../shared/offer-card.component';
 
+import { TPipe } from '../../shared/t.pipe';
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, OfferCardComponent],
+  imports: [TPipe, ReactiveFormsModule, RouterLink, OfferCardComponent],
   templateUrl: './home.component.html',
 })
 export class HomeComponent {
@@ -24,7 +25,7 @@ export class HomeComponent {
   readonly valeurs = [
     { titre: 'Centraliser', texte: 'Tous les stages du cursus dans un seul catalogue, du premier stage au PFE.' },
     { titre: 'Éclairer', texte: 'Des avis vérifiés d’anciens stagiaires, notés critère par critère.' },
-    { titre: 'Suivre', texte: 'Un tableau Kanban pour suivre chaque candidature jusqu’à la réponse.' },
+    { titre: 'Suivre', texte: 'Une liste claire pour suivre chaque candidature jusqu’à la réponse.' },
   ];
 
   constructor() {

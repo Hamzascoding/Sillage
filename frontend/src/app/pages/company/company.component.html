@@ -1,24 +1,24 @@
 @if (loading()) {
-  <p class="text-muted">Chargement de l’entreprise…</p>
+  <p class="text-muted">{{ 'Chargement de l’entreprise…' | t }}</p>
 } @else if (error()) {
   <div class="card p-6 text-center">
-    <p class="font-semibold">{{ error() }}</p>
-    <a routerLink="/entreprises" class="btn-primary mt-4">Retour aux entreprises</a>
+    <p class="font-semibold">{{ error() | t }}</p>
+    <a routerLink="/entreprises" class="btn-primary mt-4">{{ 'Retour aux entreprises' | t }}</a>
   </div>
 } @else {
   @if (company(); as c) {
-  <nav class="text-sm text-muted" aria-label="Fil d’Ariane">
-    <a routerLink="/entreprises" class="hover:underline">Entreprises</a> › <span>{{ c.nom }}</span>
+  <nav class="text-sm text-muted" [attr.aria-label]="'Fil d’Ariane' | t">
+    <a routerLink="/entreprises" class="hover:underline">{{ 'Entreprises' | t }}</a> › <span>{{ c.nom }}</span>
   </nav>
 
   <header class="card mt-3 flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
     <div class="flex items-center gap-4">
       <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-valide/20 font-display font-bold text-valide-profond" aria-hidden="true">
-        {{ c.nom.slice(-1) }}
+        {{ initials(c.nom) }}
       </div>
       <div>
         <h1 class="text-2xl font-bold">{{ c.nom }}</h1>
-        <p class="text-muted">{{ c.secteur }} · {{ c.ville }} · {{ c.taille }}</p>
+        <p class="text-muted">{{ c.secteur | t }} · {{ c.ville }} · {{ c.taille | t }}</p>
       </div>
     </div>
     <div class="flex items-center gap-3">
@@ -26,29 +26,36 @@
         <span class="font-display text-3xl font-bold">{{ c.note }}</span>
         <div>
           <app-stars [value]="c.note" />
-          <p class="text-sm text-muted">{{ c.nbAvis }} avis vérifiés</p>
+          <p class="text-sm text-muted">{{ c.nbAvis }} {{ 'avis vérifiés' | t }}</p>
         </div>
       } @else {
-        <span class="text-muted">Pas encore d’avis</span>
+        <span class="text-muted">{{ 'Pas encore d’avis' | t }}</span>
       }
     </div>
   </header>
 
-  <div class="mt-6 flex gap-2 border-b border-bordure" role="group" aria-label="Sections de la page">
+  <div class="mt-6 flex gap-2 border-b border-bordure" role="group" [attr.aria-label]="'Sections de la page' | t">
     <button type="button" class="px-3 py-2 text-sm font-semibold" [class.border-b-2]="tab() === 'presentation'" [class.border-sillage]="tab() === 'presentation'"
-            [class.text-sillage]="tab() === 'presentation'" [attr.aria-pressed]="tab() === 'presentation'" (click)="setTab('presentation')">Présentation</button>
+            [class.text-sillage]="tab() === 'presentation'" [attr.aria-pressed]="tab() === 'presentation'" (click)="setTab('presentation')">{{ 'Présentation' | t }}</button>
     <button type="button" class="px-3 py-2 text-sm font-semibold" [class.border-b-2]="tab() === 'offres'" [class.border-sillage]="tab() === 'offres'"
-            [class.text-sillage]="tab() === 'offres'" [attr.aria-pressed]="tab() === 'offres'" (click)="setTab('offres')">Offres ({{ c.offres.length }})</button>
+            [class.text-sillage]="tab() === 'offres'" [attr.aria-pressed]="tab() === 'offres'" (click)="setTab('offres')">{{ 'Offres' | t }} ({{ c.offres.length }})</button>
     <button type="button" class="px-3 py-2 text-sm font-semibold" [class.border-b-2]="tab() === 'avis'" [class.border-sillage]="tab() === 'avis'"
-            [class.text-sillage]="tab() === 'avis'" [attr.aria-pressed]="tab() === 'avis'" (click)="setTab('avis')">Avis ({{ c.nbAvis }})</button>
+            [class.text-sillage]="tab() === 'avis'" [attr.aria-pressed]="tab() === 'avis'" (click)="setTab('avis')">{{ 'Avis' | t }} ({{ c.nbAvis }})</button>
   </div>
 
   <div class="mt-6">
     @switch (tab()) {
       @case ('presentation') {
         <section class="card p-6">
-          <h2 class="text-lg font-semibold">À propos</h2>
-          <p class="mt-2 text-muted">{{ c.description }}</p>
+          <h2 class="text-lg font-semibold">{{ 'À propos' | t }}</h2>
+          <p class="mt-2 text-muted">{{ (c.description || 'Cette entreprise n’a pas encore rédigé sa présentation.') | t }}</p>
+          <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            @if (c.secteur) { <div><dt class="text-muted">{{ 'Secteur' | t }}</dt><dd class="font-semibold">{{ c.secteur | t }}</dd></div> }
+            @if (c.taille) { <div><dt class="text-muted">{{ 'Taille' | t }}</dt><dd class="font-semibold">{{ c.taille | t }}</dd></div> }
+            @if (c.ville) { <div><dt class="text-muted">{{ 'Ville' | t }}</dt><dd class="font-semibold">{{ c.ville }} · <a routerLink="/carte" [queryParams]="{ entreprise: c.id }" class="text-sillage hover:underline">{{ 'voir sur la carte' | t }}</a></dd></div> }
+            @if (c.siteWeb) { <div><dt class="text-muted">{{ 'Site web' | t }}</dt><dd><a [href]="c.siteWeb" target="_blank" rel="noopener" class="font-semibold text-sillage hover:underline">{{ c.siteWeb }}</a></dd></div> }
+            @if (c.linkedinUrl) { <div><dt class="text-muted">{{ 'LinkedIn' | t }}</dt><dd><a [href]="c.linkedinUrl" target="_blank" rel="noopener" class="font-semibold text-sillage hover:underline">{{ 'Page LinkedIn' | t }}</a></dd></div> }
+          </dl>
         </section>
       }
       @case ('offres') {
@@ -56,19 +63,19 @@
           @for (offer of c.offres; track offer.id) {
             <app-offer-card [offer]="offer" />
           } @empty {
-            <p class="text-muted">Aucune offre ouverte pour le moment.</p>
+            <p class="text-muted">{{ 'Aucune offre ouverte pour le moment.' | t }}</p>
           }
         </section>
       }
       @case ('avis') {
         <div class="grid gap-6 lg:grid-cols-[18rem_1fr]">
-          <section class="card h-fit p-5" aria-label="Notes par critère">
-            <h2 class="text-lg font-semibold">Notes par critère</h2>
+          <section class="card h-fit p-5" [attr.aria-label]="'Notes par critère' | t">
+            <h2 class="text-lg font-semibold">{{ 'Notes par critère' | t }}</h2>
             <ul class="mt-3 space-y-3">
               @for (crit of criteres; track crit.key) {
                 <li>
                   <div class="flex justify-between text-sm">
-                    <span>{{ crit.label }}</span>
+                    <span>{{ crit.label | t }}</span>
                     <span class="font-semibold">{{ c.criteres[crit.key] ?? '–' }}</span>
                   </div>
                   <div class="mt-1 h-2 rounded-full bg-surface">
@@ -79,73 +86,90 @@
             </ul>
           </section>
 
-          <section class="space-y-4" aria-label="Avis des anciens stagiaires">
+          <section class="space-y-4" [attr.aria-label]="'Avis des anciens stagiaires' | t">
             @for (r of c.avis; track r.id) {
               <article class="card p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p class="font-semibold">{{ r.auteur }}</p>
-                    <p class="text-sm text-muted">{{ r.contexte }} · {{ r.creeLe | frDate }}</p>
+                    <p class="text-sm text-muted">{{ r.contexte | t }} · {{ r.creeLe | frDate }}</p>
                   </div>
                   <div class="flex items-center gap-2">
                     <app-stars [value]="r.noteGlobale" />
                     <span class="text-sm font-semibold">{{ r.noteGlobale }}</span>
                     @if (r.verifie) {
-                      <span class="chip bg-valide/20 text-valide-profond">Vérifié</span>
+                      <span class="chip bg-valide/20 text-valide-profond">{{ 'Vérifié' | t }}</span>
                     }
                   </div>
                 </div>
                 <p class="mt-3 text-muted">« {{ r.commentaire }} »</p>
+                @if (auth.isLoggedIn()) {
+                  @if (reported().includes(r.id)) {
+                    <p class="mt-2 text-xs text-muted">{{ 'Signalement envoyé à l’école.' | t }}</p>
+                  } @else if (reporting() === r.id) {
+                    <form class="mt-3 flex flex-col gap-2 sm:flex-row" (ngSubmit)="report(r.id)">
+                      <label class="flex-1">
+                        <span class="sr-only">{{ 'Motif du signalement' | t }}</span>
+                        <input class="field" name="motif" [(ngModel)]="reportMotif" [placeholder]="'Pourquoi cet avis pose-t-il problème ?' | t" maxlength="300" />
+                      </label>
+                      <button type="submit" class="btn-secondary">{{ 'Envoyer' | t }}</button>
+                      <button type="button" class="text-sm text-muted" (click)="reporting.set(null)">{{ 'Annuler' | t }}</button>
+                    </form>
+                    @if (reportError()) { <p class="mt-1 text-xs text-rose-700">{{ reportError() | t }}</p> }
+                  } @else {
+                    <button type="button" class="mt-2 text-xs font-semibold text-muted hover:text-rose-700" (click)="reporting.set(r.id); reportMotif = ''">{{ 'Signaler cet avis' | t }}</button>
+                  }
+                }
               </article>
             } @empty {
-              <p class="card p-5 text-muted">Pas encore d’avis publié pour cette entreprise.</p>
+              <p class="card p-5 text-muted">{{ 'Pas encore d’avis publié pour cette entreprise.' | t }}</p>
             }
 
             <!-- Dépôt d'un avis : réservé aux étudiants ayant une candidature acceptée ici -->
             @if (reviewSent()) {
               <p class="rounded-champ bg-valide/20 p-4 font-semibold text-valide-profond" aria-live="polite">
-                Merci ! Votre avis sera publié après modération.
+                {{ 'Merci ! Votre avis sera publié après modération.' | t }}
               </p>
             } @else if (c.peutDeposerAvis) {
               <form class="card space-y-4 p-5" [formGroup]="reviewForm" (ngSubmit)="submitReview()">
-                <h2 class="text-lg font-semibold">Déposer un avis</h2>
+                <h2 class="text-lg font-semibold">{{ 'Déposer un avis' | t }}</h2>
                 <div class="grid gap-3 sm:grid-cols-2">
                   @for (crit of criteres; track crit.key) {
                     <div>
-                      <label [for]="'note-' + crit.key" class="label">{{ crit.label }}</label>
+                      <label [for]="'note-' + crit.key" class="label">{{ crit.label | t }}</label>
                       <select [id]="'note-' + crit.key" class="field" [formControlName]="crit.key"
                               [class.field-error]="reviewForm.get(crit.key)?.invalid && reviewForm.get(crit.key)?.touched">
-                        <option [ngValue]="0" disabled>Choisir une note…</option>
+                        <option [ngValue]="0" disabled>{{ 'Choisir une note…' | t }}</option>
                         @for (s of scores; track s) {
-                          <option [ngValue]="s">{{ s }} / 5</option>
+                          <option [ngValue]="s">{{ s | t }} / 5</option>
                         }
                       </select>
                     </div>
                   }
                 </div>
                 <div>
-                  <label for="avis-contexte" class="label">Votre expérience (facultatif)</label>
-                  <input id="avis-contexte" type="text" class="field" placeholder="Ex. : PFE 2026 · Data engineering" formControlName="contexte" />
+                  <label for="avis-contexte" class="label">{{ 'Votre expérience (facultatif)' | t }}</label>
+                  <input id="avis-contexte" type="text" class="field" [placeholder]="'Ex. : PFE 2026 · Data engineering' | t" formControlName="contexte" />
                 </div>
                 <div>
-                  <label for="avis-commentaire" class="label">Commentaire</label>
+                  <label for="avis-commentaire" class="label">{{ 'Commentaire' | t }}</label>
                   <textarea id="avis-commentaire" rows="4" class="field" formControlName="commentaire"
                             [class.field-error]="reviewForm.controls.commentaire.invalid && reviewForm.controls.commentaire.touched"></textarea>
                   @if (reviewForm.controls.commentaire.invalid && reviewForm.controls.commentaire.touched) {
-                    <p class="mt-1 text-sm text-elan-profond">Le commentaire doit contenir entre 20 et 600 caractères.</p>
+                    <p class="mt-1 text-sm text-elan-profond">{{ 'Le commentaire doit contenir entre 20 et 600 caractères.' | t }}</p>
                   }
                 </div>
                 @if (reviewError()) {
-                  <p class="text-sm font-semibold text-elan-profond" aria-live="polite">{{ reviewError() }}</p>
+                  <p class="text-sm font-semibold text-elan-profond" aria-live="polite">{{ reviewError() | t }}</p>
                 }
-                <button type="submit" class="btn-primary" [disabled]="sending()">Envoyer l’avis</button>
+                <button type="submit" class="btn-primary" [disabled]="sending()">{{ 'Envoyer l’avis' | t }}</button>
               </form>
             } @else {
               <p class="text-sm text-muted">
                 @if (auth.isLoggedIn()) {
-                  Seuls les étudiants dont une candidature a été acceptée chez cette entreprise peuvent déposer un avis (un seul avis par entreprise).
+                  {{ 'Seuls les étudiants dont une candidature a été acceptée chez cette entreprise peuvent déposer un avis (un seul avis par entreprise).' | t }}
                 } @else {
-                  <a routerLink="/connexion" class="font-semibold text-sillage hover:underline">Connectez-vous</a> pour déposer un avis (réservé aux étudiants dont une candidature a été acceptée ici).
+                  <a routerLink="/connexion" class="font-semibold text-sillage hover:underline">{{ 'Connectez-vous' | t }}</a> {{ 'pour déposer un avis (réservé aux étudiants dont une candidature a été acceptée ici).' | t }}
                 }
               </p>
             }

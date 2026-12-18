@@ -1,25 +1,8 @@
-import { Routes, CanActivateFn, Router, UrlTree } from '@angular/router';
-import { inject } from '@angular/core';
-
-import { authGuard, studentGuard } from './core/auth.guard';
-import { AuthService } from './core/auth.service';
-
-const roleGuard = (allowedRoles: string[]): CanActivateFn => {
-  return (): boolean | UrlTree => {
-    const auth = inject(AuthService);
-    const router = inject(Router);
-
-    if (!auth.isLoggedIn()) {
-      return router.createUrlTree(['/connexion']);
-    }
-
-    const role = auth.user()?.role;
-
-    return role && allowedRoles.includes(role) ? true : router.createUrlTree(['/']);
-  };
-};
+import { Routes } from '@angular/router';
+import { adminGuard, companyGuard, platformGuard, studentGuard } from './core/auth.guard';
 
 export const routes: Routes = [
+  // ------------------------------------------------------------ pages publiques
   {
     path: '',
     title: 'Sillage · Stages et PFE',
@@ -45,60 +28,151 @@ export const routes: Routes = [
   {
     path: 'entreprises/:id',
     title: 'Entreprise · Sillage',
-    loadComponent: () =>
-      import('./pages/company/company.component').then((m) => m.CompanyComponent),
+    loadComponent: () => import('./pages/company/company.component').then((m) => m.CompanyComponent),
   },
-
+  {
+    path: 'carte',
+    title: 'Carte des entreprises · Sillage',
+    loadComponent: () => import('./pages/map/companies-map.component').then((m) => m.CompaniesMapComponent),
+  },
   {
     path: 'connexion',
     title: 'Connexion · Sillage',
     loadComponent: () => import('./pages/login/login.component').then((m) => m.LoginComponent),
   },
 
+  // ------------------------------------------------------------ infos
+  {
+    path: 'comment-ca-marche',
+    title: 'Comment ça marche · Sillage',
+    loadComponent: () => import('./pages/info/how-it-works.component').then((m) => m.HowItWorksComponent),
+  },
+  {
+    path: 'a-propos',
+    title: 'À propos · Sillage',
+    loadComponent: () => import('./pages/info/about.component').then((m) => m.AboutComponent),
+  },
+  {
+    path: 'contact',
+    title: 'Contact et FAQ · Sillage',
+    loadComponent: () => import('./pages/info/contact.component').then((m) => m.ContactComponent),
+  },
+  {
+    path: 'mentions-legales',
+    title: 'Mentions légales · Sillage',
+    loadComponent: () => import('./pages/info/legal.component').then((m) => m.LegalComponent),
+  },
+
+  // ------------------------------------------------------------ espace étudiant
+  {
+    path: 'etudiant',
+    title: 'Mon espace · Sillage',
+    canActivate: [studentGuard],
+    loadComponent: () =>
+      import('./pages/student/student-dashboard.component').then((m) => m.StudentDashboardComponent),
+  },
   {
     path: 'suivi',
-    title: 'Mes candidatures · Sillage',
-    canActivate: [authGuard, studentGuard],
-    loadComponent: () =>
-      import('./pages/tracking/tracking.component').then((m) => m.TrackingComponent),
-  },
-
-  {
-    path: 'espace-entreprise',
-    title: 'Espace entreprise · Sillage',
-    canActivate: [authGuard, roleGuard(['entreprise'])],
-    loadComponent: () =>
-      import('./pages/company-dashboard/company-dashboard.component').then(
-        (m) => m.CompanyDashboardComponent,
-      ),
-  },
-
-  {
-    path: 'espace-entreprise/nouvelle-offre',
-    title: 'Créer une offre · Sillage',
-    canActivate: [authGuard, roleGuard(['entreprise'])],
-    loadComponent: () =>
-      import('./pages/company-dashboard/offer-create.component').then(
-        (m) => m.OfferCreateComponent,
-      ),
+    title: 'Suivi des candidatures · Sillage',
+    canActivate: [studentGuard],
+    loadComponent: () => import('./pages/tracking/tracking.component').then((m) => m.TrackingComponent),
   },
   {
     path: 'favoris',
-    title: 'Mes favoris · Sillage',
-    canActivate: [authGuard, studentGuard],
-    loadComponent: () =>
-      import('./pages/favorites/favorites.component').then((m) => m.FavoritesComponent),
+    title: 'Favoris et alertes · Sillage',
+    canActivate: [studentGuard],
+    loadComponent: () => import('./pages/favorites/favorites.component').then((m) => m.FavoritesComponent),
   },
   {
     path: 'profil',
-    title: 'Mon profil · Sillage',
-    canActivate: [authGuard, studentGuard],
-    loadComponent: () =>
-      import('./pages/profile/profile.component').then((m) => m.ProfileComponent),
+    title: 'Profil et CV · Sillage',
+    canActivate: [studentGuard],
+    loadComponent: () => import('./pages/profile/profile.component').then((m) => m.ProfileComponent),
+  },
+
+  // ------------------------------------------------------------ espace entreprise
+  {
+    path: 'espace-entreprise',
+    canActivate: [companyGuard],
+    children: [
+      {
+        path: '',
+        title: 'Espace entreprise · Sillage',
+        loadComponent: () =>
+          import('./pages/company-dashboard/company-dashboard.component').then((m) => m.CompanyDashboardComponent),
+      },
+      {
+        path: 'offres',
+        title: 'Mes offres · Sillage',
+        loadComponent: () =>
+          import('./pages/company-dashboard/my-offers.component').then((m) => m.MyOffersComponent),
+      },
+      {
+        path: 'nouvelle-offre',
+        title: 'Nouvelle offre · Sillage',
+        loadComponent: () =>
+          import('./pages/company-dashboard/offer-create.component').then((m) => m.OfferCreateComponent),
+      },
+      {
+        path: 'offres/:id/modifier',
+        title: 'Modifier l’offre · Sillage',
+        loadComponent: () =>
+          import('./pages/company-dashboard/offer-create.component').then((m) => m.OfferCreateComponent),
+      },
+      {
+        path: 'candidatures',
+        title: 'Candidatures reçues · Sillage',
+        loadComponent: () =>
+          import('./pages/company-dashboard/applicants.component').then((m) => m.ApplicantsComponent),
+      },
+      {
+        path: 'fiche',
+        title: 'Fiche entreprise · Sillage',
+        loadComponent: () =>
+          import('./pages/company-dashboard/company-profile.component').then((m) => m.CompanyProfileComponent),
+      },
+    ],
   },
 
   {
-    path: '**',
-    redirectTo: '',
+    path: 'ecoles',
+    title: 'Écoles partenaires · Sillage',
+    loadComponent: () => import('./pages/schools/schools.component').then((m) => m.SchoolsComponent),
   },
+
+  // ------------------------------------------------------------ espace école / admin
+  {
+    path: 'ecole',
+    canActivate: [adminGuard],
+    children: [
+      {
+        path: '',
+        title: 'Statistiques · Sillage',
+        loadComponent: () => import('./pages/admin/admin-stats.component').then((m) => m.AdminStatsComponent),
+      },
+      {
+        path: 'offres',
+        title: 'Gestion des offres · Sillage',
+        canActivate: [platformGuard],
+        loadComponent: () =>
+          import('./pages/admin/offer-moderation.component').then((m) => m.OfferModerationComponent),
+      },
+      {
+        path: 'avis',
+        title: 'Modération des avis · Sillage',
+        loadComponent: () =>
+          import('./pages/admin/review-moderation.component').then((m) => m.ReviewModerationComponent),
+      },
+      {
+        path: 'utilisateurs',
+        title: 'Utilisateurs · Sillage',
+        loadComponent: () => import('./pages/admin/users.component').then((m) => m.UsersComponent),
+      },
+    ],
+  },
+
+  // Anciennes adresses
+  { path: 'moderation', redirectTo: 'ecole/avis' },
+
+  { path: '**', redirectTo: '' },
 ];

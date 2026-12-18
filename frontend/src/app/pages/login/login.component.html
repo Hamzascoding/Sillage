@@ -1,6 +1,6 @@
 <div class="mx-auto max-w-md">
   <div class="card p-6">
-    <div class="flex border-b border-bordure" role="group" aria-label="Choix du formulaire">
+    <div class="flex border-b border-bordure" role="group" [attr.aria-label]="'Choix du formulaire' | t">
       <button
         type="button"
         class="flex-1 px-3 py-2 text-sm font-semibold"
@@ -8,9 +8,9 @@
         [class.border-sillage]="mode() === 'connexion'"
         [class.text-sillage]="mode() === 'connexion'"
         [attr.aria-pressed]="mode() === 'connexion'"
-        (click)="setMode('connexion')"
+        (click)="switchMode('connexion')"
       >
-        Connexion
+        {{ 'Connexion' | t }}
       </button>
       <button
         type="button"
@@ -19,17 +19,17 @@
         [class.border-sillage]="mode() === 'inscription'"
         [class.text-sillage]="mode() === 'inscription'"
         [attr.aria-pressed]="mode() === 'inscription'"
-        (click)="setMode('inscription')"
+        (click)="switchMode('inscription')"
       >
-        Inscription
+        {{ 'Inscription' | t }}
       </button>
     </div>
 
     @if (mode() === 'connexion') {
       <form class="mt-5 space-y-4" [formGroup]="loginForm" (ngSubmit)="submitLogin()" novalidate>
-        <h1 class="text-xl font-bold">Se connecter</h1>
+        <h1 class="text-xl font-bold">{{ 'Se connecter' | t }}</h1>
         <div>
-          <label for="login-email" class="label">Adresse e-mail</label>
+          <label for="login-email" class="label">{{ 'Adresse e-mail' | t }}</label>
           <input
             id="login-email"
             type="email"
@@ -41,11 +41,11 @@
             "
           />
           @if (loginForm.controls.email.invalid && loginForm.controls.email.touched) {
-            <p class="mt-1 text-sm text-elan-profond">Saisissez une adresse e-mail valide.</p>
+            <p class="mt-1 text-sm text-elan-profond">{{ 'Saisissez une adresse e-mail valide.' | t }}</p>
           }
         </div>
         <div>
-          <label for="login-mdp" class="label">Mot de passe</label>
+          <label for="login-mdp" class="label">{{ 'Mot de passe' | t }}</label>
           <input
             id="login-mdp"
             type="password"
@@ -57,7 +57,7 @@
             "
           />
           @if (loginForm.controls.motDePasse.invalid && loginForm.controls.motDePasse.touched) {
-            <p class="mt-1 text-sm text-elan-profond">Le mot de passe est obligatoire.</p>
+            <p class="mt-1 text-sm text-elan-profond">{{ 'Le mot de passe est obligatoire.' | t }}</p>
           }
         </div>
         @if (error()) {
@@ -65,16 +65,28 @@
             class="rounded-champ bg-elan/10 p-3 text-sm font-semibold text-elan-profond"
             aria-live="polite"
           >
-            {{ error() }}
+            {{ error() | t }}
           </p>
         }
-        <button type="submit" class="btn-primary w-full" [disabled]="busy()">Se connecter</button>
-        <p class="rounded-champ bg-surface p-3 text-xs text-muted">
-          Comptes de démonstration : <br /><strong>aziz&#64;demo.tn</strong> /
-          <strong>demo1234</strong> <br />
-          <strong>admin&#64;demo.tn</strong> / <strong>admin1234</strong> <br />
-          <strong>entreprise&#64;demo.tn</strong> / <strong>entreprise1234</strong>
-        </p>
+        <button type="submit" class="btn-primary w-full" [disabled]="busy()">{{ 'Se connecter' | t }}</button>
+        <section class="rounded-champ bg-surface p-3" aria-labelledby="demo-titre">
+          <h2 id="demo-titre" class="text-sm font-semibold">{{ 'Comptes de démonstration' | t }}</h2>
+          <p class="mt-1 text-xs text-muted">{{ 'Cliquez sur un compte pour remplir le formulaire.' | t }}</p>
+          <ul class="mt-2 space-y-1">
+            @for (a of demoAccounts; track a.email) {
+              <li>
+                <button
+                  type="button"
+                  class="flex w-full flex-wrap items-baseline justify-between gap-x-3 rounded-champ px-2 py-1.5 text-left text-xs hover:bg-sillage/10"
+                  (click)="useDemo(a)"
+                >
+                  <span class="font-semibold">{{ a.role | t }}</span>
+                  <span class="text-muted">{{ a.email }} / {{ a.motDePasse }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
       </form>
     } @else {
       <form
@@ -83,43 +95,110 @@
         (ngSubmit)="submitRegister()"
         novalidate
       >
-        <h1 class="text-xl font-bold">Créer un compte étudiant</h1>
+        <h1 class="text-xl font-bold">{{ 'Créer un compte' | t }}</h1>
+
+        <p class="text-sm text-muted">{{ 'Choisissez le type de profil que vous souhaitez créer.' | t }}</p>
+
+        <!-- Profile type selection -->
+        <div class="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            class="rounded-carte border-2 p-4 text-left transition"
+            [class.border-sillage]="registerForm.controls.role.value === 'etudiant'"
+            [class]="
+              registerForm.controls.role.value === 'etudiant' ? 'bg-sillage/5' : 'bg-transparent'
+            "
+            [class.border-bordure]="registerForm.controls.role.value !== 'etudiant'"
+            (click)="setRole('etudiant')"
+          >
+            <span class="block font-semibold">
+              {{ 'Étudiant' | t }}
+              @if (registerForm.controls.role.value === 'etudiant') { <span class="text-valide" aria-hidden="true">✓</span> }
+            </span>
+            <span class="mt-1 block text-xs text-muted">
+              {{ 'Trouver un stage et suivre mes candidatures.' | t }}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="rounded-carte border-2 p-4 text-left transition"
+            [class.border-sillage]="registerForm.controls.role.value === 'entreprise'"
+            [class]="
+              registerForm.controls.role.value === 'entreprise' ? 'bg-sillage/5' : 'bg-transparent'
+            "
+            [class.border-bordure]="registerForm.controls.role.value !== 'entreprise'"
+            (click)="setRole('entreprise')"
+          >
+            <span class="block font-semibold">
+              {{ 'Entreprise' | t }}
+              @if (registerForm.controls.role.value === 'entreprise') { <span class="text-valide" aria-hidden="true">✓</span> }
+            </span>
+            <span class="mt-1 block text-xs text-muted">
+              {{ 'Publier des offres et recruter des stagiaires.' | t }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Name -->
         <div>
-          <label for="reg-nom" class="label">Nom complet</label>
+          <label for="reg-nom" class="label">
+            {{ (registerForm.controls.role.value === 'entreprise'
+                ? 'Nom de l’entreprise'
+                : 'Nom complet') | t }}
+          </label>
+
           <input
             id="reg-nom"
             type="text"
             autocomplete="name"
             class="field"
             formControlName="nom"
+            [placeholder]="(registerForm.controls.role.value === 'entreprise'
+                ? 'Ex : Entreprise XYZ'
+                : 'Ex : Mohamed Abida') | t"
             [class.field-error]="
               registerForm.controls.nom.invalid && registerForm.controls.nom.touched
             "
           />
+
           @if (registerForm.controls.nom.invalid && registerForm.controls.nom.touched) {
             <p class="mt-1 text-sm text-elan-profond">
-              Le nom doit contenir au moins 2 caractères.
+              {{ 'Ce champ doit contenir au moins 2 caractères.' | t }}
             </p>
           }
         </div>
+
+        <!-- Email -->
         <div>
-          <label for="reg-email" class="label">Adresse e-mail</label>
+          <label for="reg-email" class="label">{{ 'Adresse e-mail' | t }}</label>
           <input
             id="reg-email"
             type="email"
             autocomplete="email"
             class="field"
             formControlName="email"
+            [placeholder]="'exemple@email.com' | t"
             [class.field-error]="
               registerForm.controls.email.invalid && registerForm.controls.email.touched
             "
           />
+
           @if (registerForm.controls.email.invalid && registerForm.controls.email.touched) {
-            <p class="mt-1 text-sm text-elan-profond">Saisissez une adresse e-mail valide.</p>
+            <p class="mt-1 text-sm text-elan-profond">{{ 'Saisissez une adresse e-mail valide.' | t }}</p>
+          }
+          @if (registerForm.controls.role.value === 'etudiant') {
+            <p class="mt-1 text-xs text-muted">
+              {{ 'Obligatoire : l’adresse e-mail de votre école' | t }}
+              @if (domains()) { ({{ domains() }}) }{{ '. Votre compte est rattaché à votre école, qui est prévenue de votre inscription.' | t }}
+              <a routerLink="/ecoles" class="font-semibold text-sillage hover:underline">{{ 'Voir les écoles partenaires' | t }}</a>
+            </p>
           }
         </div>
+
+        <!-- Password -->
         <div>
-          <label for="reg-mdp" class="label">Mot de passe (8 caractères minimum)</label>
+          <label for="reg-mdp" class="label"> {{ 'Mot de passe (8 caractères minimum)' | t }} </label>
           <input
             id="reg-mdp"
             type="password"
@@ -130,24 +209,32 @@
               registerForm.controls.motDePasse.invalid && registerForm.controls.motDePasse.touched
             "
           />
+
           @if (
             registerForm.controls.motDePasse.invalid && registerForm.controls.motDePasse.touched
           ) {
             <p class="mt-1 text-sm text-elan-profond">
-              Le mot de passe doit contenir au moins 8 caractères.
+              {{ 'Le mot de passe doit contenir au moins 8 caractères.' | t }}
             </p>
           }
         </div>
+
         @if (error()) {
           <p
             class="rounded-champ bg-elan/10 p-3 text-sm font-semibold text-elan-profond"
             aria-live="polite"
           >
-            {{ error() }}
+            {{ error() | t }}
           </p>
         }
+
         <button type="submit" class="btn-primary w-full" [disabled]="busy()">
-          Créer mon compte
+          @if (busy()) {
+            {{ 'Création en cours...' | t }}
+          } @else {
+            {{ 'Créer mon compte' | t }}
+            {{ (registerForm.controls.role.value === 'entreprise' ? 'entreprise' : 'étudiant') | t }}
+          }
         </button>
       </form>
     }

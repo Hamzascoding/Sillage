@@ -1,13 +1,14 @@
-
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, of, switchMap, tap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { Offer, PageResult } from '../../core/models';
+import { AuthService } from '../../core/auth.service';
+import { AlertCriteria, Mode, Niveau, Offer, PageResult } from '../../core/models';
 import { OfferCardComponent } from '../../shared/offer-card.component';
 
+import { TPipe } from '../../shared/t.pipe';
 const DEFAULT_FILTERS = {
   q: '',
   niveau: '',
@@ -20,11 +21,12 @@ const DEFAULT_FILTERS = {
 @Component({
   selector: 'app-offers',
   standalone: true,
-  imports: [ReactiveFormsModule, OfferCardComponent],
+  imports: [TPipe, ReactiveFormsModule, RouterLink, OfferCardComponent],
   templateUrl: './offers.component.html',
 })
 export class OffersComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
@@ -51,10 +53,12 @@ export class OffersComponent implements OnInit {
   readonly result = signal<PageResult<Offer> | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly alertMessage = signal('');
+  readonly alertBusy = signal(false);
+  readonly isStudent = computed(() => this.auth.role() === 'etudiant');
+  readonly isVisitor = computed(() => !this.auth.isLoggedIn());
 
-  readonly pageNumbers = computed(() =>
-    Array.from({ length: this.result()?.pages ?? 0 }, (_, i) => i + 1)
-  );
+  readonly pageNumbers = computed(() => Array.from({ length: this.result()?.pages ?? 0 }, (_, i) => i + 1));
 
   private readonly load$ = new Subject<void>();
   private syncingUrl = false;
@@ -67,175 +71,43 @@ export class OffersComponent implements OnInit {
           this.error.set('');
         }),
         switchMap(() =>
-          this.api.offers({
-            ...this.form.getRawValue(),
-            page: this.page(),
-            limit: 6,
-          }).pipe(
+          this.api.offers({ ...this.form.getRawValue(), page: this.page(), limit: 6 }).pipe(
             catchError(() => {
-              this.error.set(
-                'Impossible de charger les offres. Vérifiez que l’API est démarrée.'
-              );
+              this.error.set('Impossible de charger les offres. Vérifiez que l’API est démarrée.');
               return of(null);
-            })
-          )
+            }),
+          ),
         ),
-        takeUntilDestroyed(this.destroyRef)
+        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((apiResult) => {
         this.loading.set(false);
-
-        if (!apiResult) return;
-
-        const filters = this.form.getRawValue();
-
-        // Les offres locales sont ajoutées à la première page uniquement.
-        const localOffers = this.page() === 1
-          ? this.getLocalOffers().filter((offer) =>
-              this.matchesFilters(offer, filters)
-            )
-          : [];
-
-        const apiIds = new Set(apiResult.items.map((offer) => offer.id));
-
-        // Les nouvelles offres locales apparaissent en premier.
-        const combinedOffers = [
-          ...localOffers
-            .filter((offer) => !apiIds.has(offer.id))
-            .sort(
-              (a, b) =>
-                new Date(b.publieLe).getTime() -
-                new Date(a.publieLe).getTime()
-            ),
-          ...apiResult.items,
-        ];
-
-        this.result.set({
-          ...apiResult,
-          items: combinedOffers,
-        });
+        if (apiResult) this.result.set(apiResult);
       });
 
-    this.form.valueChanges
-      .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.page.set(1);
-        this.syncUrl();
-        this.load$.next();
-      });
+    this.form.valueChanges.pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.page.set(1);
+      this.alertMessage.set('');
+      this.syncUrl();
+      this.load$.next();
+    });
 
-    this.route.queryParamMap
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((params) => {
-        if (this.syncingUrl) return;
-
-        const incoming = {
-          q: params.get('q') ?? '',
-          niveau: params.get('niveau') ?? '',
-          mode: params.get('mode') ?? '',
-        };
-
-        const current = this.form.getRawValue();
-
-        if (
-          incoming.q !== current.q ||
-          incoming.niveau !== current.niveau ||
-          incoming.mode !== current.mode
-        ) {
-          this.form.patchValue(incoming);
-        }
-      });
+    // Les filtres viennent aussi de l'URL (lien partagé, alerte, page d'accueil).
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      if (this.syncingUrl) return;
+      const incoming = {
+        q: params.get('q') ?? '',
+        niveau: params.get('niveau') ?? '',
+        mode: params.get('mode') ?? '',
+        remunere: params.get('remunere') === 'true',
+        noteMin: Number(params.get('noteMin') ?? 0) || 0,
+      };
+      const current = this.form.getRawValue();
+      const changed = (Object.keys(incoming) as (keyof typeof incoming)[]).some((k) => incoming[k] !== current[k]);
+      if (changed) this.form.patchValue(incoming);
+    });
 
     this.load$.next();
-  }
-
-  /**
-   * Récupère les offres créées localement par les entreprises.
-   * Elles sont stockées dans le navigateur pour la démonstration.
-   */
-  private getLocalOffers(): Offer[] {
-    try {
-      const stored = JSON.parse(
-        localStorage.getItem('sillage_company_offers') || '[]'
-      ) as Array<Record<string, any>>;
-
-      return stored
-        .map((offer) => ({
-          id: Number(offer['id']),
-          titre: String(offer['titre'] || ''),
-          type: String(offer['type'] || 'Stage'),
-          niveau: offer['niveau'] as Offer['niveau'],
-          mode: offer['mode'] as Offer['mode'],
-          ville: String(offer['ville'] || ''),
-          dureeSemaines: Number(offer['dureeSemaines'] || 0),
-          remunere: Boolean(offer['remunere']),
-          description: String(offer['description'] || ''),
-          missions: Array.isArray(offer['missions'])
-            ? offer['missions']
-            : [],
-          profil: Array.isArray(offer['profil'])
-            ? offer['profil']
-            : [],
-          publieLe: String(
-            offer['publieLe'] || new Date().toISOString()
-          ),
-          dateLimite: String(offer['dateLimite'] || ''),
-          entreprise: {
-            id: 1,
-            nom: String(offer['companyName'] || 'Entreprise A'),
-            secteur: 'Entreprise',
-            ville: String(offer['ville'] || ''),
-            note: null,
-            nbAvis: 0,
-          },
-        }))
-        .filter(
-          (offer) =>
-            Number.isFinite(offer.id) &&
-            offer.titre.length > 0
-        );
-    } catch {
-      return [];
-    }
-  }
-
-  /** Applique les filtres de recherche aux offres locales. */
-  private matchesFilters(
-    offer: Offer,
-    filters: ReturnType<typeof this.form.getRawValue>
-  ): boolean {
-    const query = filters.q.trim().toLowerCase();
-
-    if (
-      query &&
-      ![
-        offer.titre,
-        offer.description,
-        offer.ville,
-        offer.entreprise.nom,
-      ].some((value) => value.toLowerCase().includes(query))
-    ) {
-      return false;
-    }
-
-    if (filters.niveau && offer.niveau !== filters.niveau) {
-      return false;
-    }
-
-    if (filters.mode && offer.mode !== filters.mode) {
-      return false;
-    }
-
-    if (filters.remunere && !offer.remunere) {
-      return false;
-    }
-
-    // Les offres locales n'ont pas encore de note.
-    if (filters.noteMin > 0) {
-      return false;
-    }
-
-    return true;
   }
 
   goTo(page: number): void {
@@ -248,19 +120,40 @@ export class OffersComponent implements OnInit {
     this.form.reset({ ...DEFAULT_FILTERS });
   }
 
+  /** Enregistre la recherche actuelle comme alerte (espace étudiant). */
+  createAlert(): void {
+    const f = this.form.getRawValue();
+    const criteres: AlertCriteria = {};
+    if (f.q.trim()) criteres.q = f.q.trim();
+    if (f.niveau) criteres.niveau = f.niveau as Niveau;
+    if (f.mode) criteres.mode = f.mode as Mode;
+    if (f.remunere) criteres.remunere = true;
+    if (f.noteMin) criteres.noteMin = f.noteMin;
+    if (!Object.keys(criteres).length) {
+      this.alertMessage.set('Choisissez au moins un filtre avant de créer une alerte.');
+      return;
+    }
+    const nom = [criteres.q, criteres.niveau, criteres.mode, criteres.remunere ? 'gratifié' : ''].filter(Boolean).join(' · ') || 'Ma recherche';
+    this.alertBusy.set(true);
+    this.api.createAlert(nom.slice(0, 80), criteres).subscribe({
+      next: () => {
+        this.alertBusy.set(false);
+        this.alertMessage.set('Alerte créée. Vous serez prévenu des nouvelles offres correspondantes.');
+      },
+      error: (err) => {
+        this.alertBusy.set(false);
+        this.alertMessage.set(err.error?.message ?? 'Impossible de créer l’alerte.');
+      },
+    });
+  }
+
   private syncUrl(): void {
-    const { q, niveau, mode } = this.form.getRawValue();
-
+    const { q, niveau, mode, remunere, noteMin } = this.form.getRawValue();
     this.syncingUrl = true;
-
     this.router
       .navigate([], {
         relativeTo: this.route,
-        queryParams: {
-          q: q || null,
-          niveau: niveau || null,
-          mode: mode || null,
-        },
+        queryParams: { q: q || null, niveau: niveau || null, mode: mode || null, remunere: remunere || null, noteMin: noteMin || null },
         queryParamsHandling: 'merge',
         replaceUrl: true,
       })

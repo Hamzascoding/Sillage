@@ -1,202 +1,118 @@
-
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { AuthService } from '../../core/auth.service';
-import { Offer } from '../../core/models';
-import { OfferCardComponent } from '../../shared/offer-card.component';
+import { Applicant, ManagedOffer, MyCompany } from '../../core/models';
+import { FrDatePipe } from '../../shared/fr-date.pipe';
+import { SpaceLayoutComponent } from '../../shared/space-layout.component';
+import { StatusBadgeComponent } from '../../shared/status-badge.component';
 
+import { TPipe } from '../../shared/t.pipe';
+/** Tableau de bord entreprise : chiffres clés, dernières candidatures, offres. */
 @Component({
   selector: 'app-company-dashboard',
   standalone: true,
-  imports: [RouterLink, OfferCardComponent],
+  imports: [TPipe, RouterLink, SpaceLayoutComponent, StatusBadgeComponent, FrDatePipe],
   template: `
-    <div class="space-y-8">
-      <section class="rounded-2xl bg-encre p-6 text-white sm:p-8">
-        <p class="text-sm font-medium text-white/60">ESPACE ENTREPRISE</p>
+    <app-space-layout [titre]="company()?.nom ?? 'Espace entreprise'" sousTitre="Publiez vos sujets, puis triez et comparez les candidatures.">
+      <a actions routerLink="/espace-entreprise/nouvelle-offre" class="btn-primary">{{ '+ Nouvelle offre' | t }}</a>
 
-        <div class="mt-3 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div>
-            <h1 class="font-display text-2xl font-bold sm:text-3xl">
-              Bonjour, {{ auth.user()?.nom }} 👋
-            </h1>
-            <p class="mt-2 text-white/70">
-              Gérez vos offres de stage et trouvez vos futurs talents.
-            </p>
-          </div>
-
-          <a routerLink="/espace-entreprise/nouvelle-offre"
-             class="btn-primary shrink-0 text-center">
-            + Créer une offre
-          </a>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="text-lg font-bold">Vue d'ensemble</h2>
-
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <article class="card p-5">
-            <span class="text-sm text-muted">Total des offres</span>
-            <p class="mt-3 font-display text-3xl font-bold">{{ offers().length }}</p>
-            <p class="mt-1 text-xs text-muted">Offres publiées</p>
-          </article>
-
-          <article class="card p-5">
-            <span class="text-sm text-muted">Offres actives</span>
-            <p class="mt-3 font-display text-3xl font-bold">{{ activeCount() }}</p>
-            <p class="mt-1 text-xs text-muted">Dates limites non dépassées</p>
-          </article>
-
-          <article class="card p-5">
-            <span class="text-sm text-muted">Offres expirées</span>
-            <p class="mt-3 font-display text-3xl font-bold">{{ expiredCount() }}</p>
-            <p class="mt-1 text-xs text-muted">Dates limites dépassées</p>
-          </article>
-        </div>
-      </section>
-
-      <section>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-lg font-bold">Mes offres</h2>
-            <p class="mt-1 text-sm text-muted">
-              Consultez les offres publiées par votre entreprise.
-            </p>
-          </div>
-
-          <a routerLink="/espace-entreprise/nouvelle-offre" class="btn-secondary">
-            + Nouvelle offre
-          </a>
-        </div>
-
-        @if (loading()) {
-          <div class="card mt-4 p-8 text-center">
-            <p class="text-muted">Chargement de vos offres...</p>
-          </div>
-        } @else if (error() && offers().length === 0) {
-          <div class="card mt-4 p-6 text-center">
-            <p class="font-semibold">{{ error() }}</p>
-            <button type="button" class="btn-secondary mt-4" (click)="loadOffers()">
-              Réessayer
-            </button>
-          </div>
-        } @else if (offers().length === 0) {
-          <div class="card mt-4 p-10 text-center">
-            <div class="text-4xl" aria-hidden="true">📄</div>
-            <h3 class="mt-4 font-bold">Aucune offre pour le moment</h3>
-            <p class="mt-2 text-sm text-muted">
-              Publiez votre première offre pour attirer des candidats.
-            </p>
-            <a routerLink="/espace-entreprise/nouvelle-offre"
-               class="btn-primary mt-5 inline-block">
-              Créer ma première offre
-            </a>
-          </div>
-        } @else {
-          @if (error()) {
-            <p class="mt-3 text-sm text-ambre">{{ error() }}</p>
-          }
-
-          <div class="mt-4 space-y-3">
-            @for (offer of offers(); track offer.id) {
-              <app-offer-card [offer]="offer" />
-            }
+      @if (loading()) {
+        <p class="text-muted">{{ 'Chargement…' | t }}</p>
+      } @else if (error()) {
+        <p class="card p-4 text-rose-700">{{ error() | t }}</p>
+      } @else {
+        @if (company() && !company()!.valide) {
+          <div class="card mb-4 border-l-4 border-ambre p-4 text-sm">
+            <p class="font-semibold">{{ 'Entreprise suspendue par l’administration du site' | t }}</p>
+            <p class="text-muted">{{ 'Votre fiche n’apparaît plus dans l’annuaire. Écrivez-nous depuis la page' | t }} <a routerLink="/contact" class="font-semibold text-sillage">{{ 'Contact' | t }}</a> {{ 'pour en savoir plus.' | t }}</p>
           </div>
         }
-      </section>
-    </div>
+
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+          @for (k of kpis(); track k.label) {
+            <a [routerLink]="k.lien" [queryParams]="k.params" class="card p-4 transition hover:shadow-md">
+              <p class="text-3xl font-bold" [class]="k.color">{{ k.value | t }}</p>
+              <p class="text-sm text-muted">{{ k.label | t }}</p>
+            </a>
+          }
+        </div>
+
+        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+          <section class="card p-4">
+            <div class="mb-3 flex items-center justify-between">
+              <h2 class="text-lg font-semibold">{{ 'Dernières candidatures' | t }}</h2>
+              <a routerLink="/espace-entreprise/candidatures" class="text-sm font-semibold text-sillage hover:underline">{{ 'Tout voir' | t }}</a>
+            </div>
+            <ul class="divide-y divide-bordure">
+              @for (a of applicants().slice(0, 6); track a.id) {
+                <li class="flex items-center justify-between gap-3 py-2">
+                  <div class="min-w-0">
+                    <p class="truncate font-medium">{{ a.etudiant.nom }}</p>
+                    <p class="truncate text-xs text-muted">{{ a.offre.titre }} · {{ a.creeLe | frDate }}</p>
+                  </div>
+                  <app-status-badge [statut]="a.statut" [vueEntreprise]="true" />
+                </li>
+              } @empty {
+                <li class="py-3 text-sm text-muted">{{ 'Aucune candidature pour le moment.' | t }}</li>
+              }
+            </ul>
+          </section>
+
+          <section class="card p-4">
+            <div class="mb-3 flex items-center justify-between">
+              <h2 class="text-lg font-semibold">{{ 'Mes offres' | t }}</h2>
+              <a routerLink="/espace-entreprise/offres" class="text-sm font-semibold text-sillage hover:underline">{{ 'Gérer' | t }}</a>
+            </div>
+            <ul class="divide-y divide-bordure">
+              @for (o of offers().slice(0, 6); track o.id) {
+                <li class="flex items-center justify-between gap-3 py-2">
+                  <div class="min-w-0">
+                    <a [routerLink]="['/offres', o.id]" class="block truncate font-medium hover:text-sillage">{{ o.titre }}</a>
+                    <p class="text-xs text-muted">{{ o.nbCandidatures ?? 0 }} {{ 'candidature(s)' | t }}@if (o.nbNouvelles) { · <span class="font-semibold text-sillage">{{ o.nbNouvelles }} {{ 'nouvelle(s)' | t }}</span> }</p>
+                  </div>
+                  <app-status-badge [statut]="o.statut" kind="offre" />
+                </li>
+              } @empty {
+                <li class="py-3 text-sm text-muted">{{ 'Aucune offre.' | t }} <a routerLink="/espace-entreprise/nouvelle-offre" class="font-semibold text-sillage">{{ 'Publier un premier sujet' | t }}</a></li>
+              }
+            </ul>
+          </section>
+        </div>
+      }
+    </app-space-layout>
   `,
 })
 export class CompanyDashboardComponent {
   private readonly api = inject(ApiService);
-  readonly auth = inject(AuthService);
 
-  readonly offers = signal<Offer[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
+  readonly company = signal<MyCompany | null>(null);
+  readonly offers = signal<ManagedOffer[]>([]);
+  readonly applicants = signal<Applicant[]>([]);
 
-  readonly activeCount = computed(() =>
-    this.offers().filter(
-      offer => offer.dateLimite >= new Date().toISOString().slice(0, 10)
-    ).length
-  );
-
-  readonly expiredCount = computed(() =>
-    this.offers().length - this.activeCount()
-  );
+  readonly kpis = computed(() => {
+    const offers = this.offers();
+    const apps = this.applicants();
+    return [
+      { label: 'Offres publiées', value: offers.filter((o) => o.statut === 'publiee').length, lien: '/espace-entreprise/offres', params: {}, color: 'text-valide-profond' },
+      { label: 'Brouillons', value: offers.filter((o) => o.statut === 'brouillon').length, lien: '/espace-entreprise/offres', params: {}, color: 'text-amber-600' },
+      { label: 'Nouvelles candidatures', value: apps.filter((a) => a.statut === 'envoyee').length, lien: '/espace-entreprise/candidatures', params: { statut: 'envoyee' }, color: 'text-sillage' },
+      { label: 'Entretiens', value: apps.filter((a) => a.statut === 'entretien').length, lien: '/espace-entreprise/candidatures', params: { statut: 'entretien' }, color: 'text-elan-profond' },
+    ];
+  });
 
   constructor() {
-    this.loadOffers();
-  }
-
-  private getLocalOffers(): Offer[] {
-    try {
-      const stored = JSON.parse(
-        localStorage.getItem('sillage_company_offers') || '[]'
-      ) as Array<Record<string, any>>;
-
-      const companyName = this.auth.user()?.nom || 'Entreprise A';
-
-      return stored
-        .filter(offer => Number(offer['companyId']) === 1)
-        .map(offer => ({
-          id: Number(offer['id']),
-          titre: String(offer['titre'] || ''),
-          type: String(offer['type'] || 'Stage'),
-          niveau: offer['niveau'] as Offer['niveau'],
-          mode: offer['mode'] as Offer['mode'],
-          ville: String(offer['ville'] || ''),
-          dureeSemaines: Number(offer['dureeSemaines'] || 0),
-          remunere: Boolean(offer['remunere']),
-          description: String(offer['description'] || ''),
-          missions: Array.isArray(offer['missions']) ? offer['missions'] : [],
-          profil: Array.isArray(offer['profil']) ? offer['profil'] : [],
-          publieLe: String(offer['publieLe'] || new Date().toISOString()),
-          dateLimite: String(offer['dateLimite'] || ''),
-          entreprise: {
-            id: 1,
-            nom: companyName,
-            secteur: 'Entreprise',
-            ville: String(offer['ville'] || ''),
-            note: null,
-            nbAvis: 0,
-          },
-        }));
-    } catch {
-      return [];
-    }
-  }
-
-  loadOffers(): void {
-    this.loading.set(true);
-    this.error.set('');
-
-    const localOffers = this.getLocalOffers();
-
-    this.api.offers({ limit: 50 }).subscribe({
-      next: result => {
-        const companyName = this.auth.user()?.nom;
-
-        const apiOffers = result.items.filter(
-          offer => offer.entreprise.nom === companyName
-        );
-
-        const existingIds = new Set(apiOffers.map(offer => offer.id));
-
-        const combined = [
-          ...apiOffers,
-          ...localOffers.filter(offer => !existingIds.has(offer.id)),
-        ];
-
-        this.offers.set(combined);
+    forkJoin({ company: this.api.myCompany(), offers: this.api.myOffers(), applicants: this.api.applicants() }).subscribe({
+      next: ({ company, offers, applicants }) => {
+        this.company.set(company);
+        this.offers.set(offers);
+        this.applicants.set(applicants);
         this.loading.set(false);
       },
       error: () => {
-        this.offers.set(localOffers);
-        this.error.set(
-          'Serveur indisponible : affichage des offres enregistrées localement.'
-        );
+        this.error.set('Impossible de charger votre espace. Vérifiez que l’API est démarrée.');
         this.loading.set(false);
       },
     });

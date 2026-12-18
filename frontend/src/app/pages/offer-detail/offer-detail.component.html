@@ -1,14 +1,14 @@
 @if (loading()) {
-  <p class="text-muted">Chargement de l’offre…</p>
+  <p class="text-muted">{{ 'Chargement de l’offre…' | t }}</p>
 } @else if (error()) {
   <div class="card p-6 text-center">
-    <p class="font-semibold">{{ error() }}</p>
-    <a routerLink="/offres" class="btn-primary mt-4">Retour aux offres</a>
+    <p class="font-semibold">{{ error() | t }}</p>
+    <a routerLink="/offres" class="btn-primary mt-4">{{ 'Retour aux offres' | t }}</a>
   </div>
 } @else {
   @if (offer(); as o) {
-    <nav class="text-sm text-muted" aria-label="Fil d’Ariane">
-      <a routerLink="/offres" class="hover:underline">Offres</a> ›
+    <nav class="text-sm text-muted" [attr.aria-label]="'Fil d’Ariane' | t">
+      <a routerLink="/offres" class="hover:underline">{{ 'Offres' | t }}</a> ›
       <span>{{ o.titre }}</span>
     </nav>
 
@@ -17,16 +17,22 @@
         class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sillage/10 font-display font-bold text-sillage"
         aria-hidden="true"
       >
-        {{ o.entreprise.nom.slice(-1) }}
+        {{ initials() }}
       </div>
       <div>
         <h1 class="text-2xl font-bold">{{ o.titre }}</h1>
-        <p class="text-muted">{{ o.entreprise.nom }} · {{ o.ville }} · {{ o.mode }}</p>
+        @if (o.statut && o.statut !== 'publiee') {
+          <p class="mt-1 rounded-lg bg-ambre/20 px-3 py-1 text-sm font-semibold text-amber-800">
+            {{ 'Aperçu : cette offre n’est pas publique' | t }} (<app-status-badge [statut]="o.statut" kind="offre" />).
+          </p>
+        }
+        <p class="text-muted">{{ o.entreprise.nom }} · {{ o.ville }} · {{ o.mode | t }}</p>
         <div class="mt-2 flex flex-wrap gap-2">
-          <span class="chip bg-sillage/10 text-sillage">{{ o.type }}</span>
-          <span class="chip bg-surface text-muted">{{ o.dureeSemaines }} semaines</span>
+          <span class="chip bg-sillage/10 text-sillage">{{ o.type | t }}</span>
+          <span class="chip bg-surface text-muted">{{ o.niveau | t }}</span>
+          <span class="chip bg-surface text-muted">{{ o.dureeSemaines }} {{ 'semaines' | t }}</span>
           @if (o.remunere) {
-            <span class="chip bg-valide/20 text-valide-profond">Gratifié</span>
+            <span class="chip bg-valide/20 text-valide-profond">{{ 'Gratifié' | t }}</span>
           }
         </div>
       </div>
@@ -35,22 +41,22 @@
     <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]">
       <article class="card space-y-5 p-6">
         <section>
-          <h2 class="text-lg font-semibold">Description</h2>
+          <h2 class="text-lg font-semibold">{{ 'Description' | t }}</h2>
           <p class="mt-1 text-muted">{{ o.description }}</p>
         </section>
         <section>
-          <h2 class="text-lg font-semibold">Missions</h2>
+          <h2 class="text-lg font-semibold">{{ 'Missions' | t }}</h2>
           <ul class="mt-1 list-disc space-y-1 pl-5 text-muted">
             @for (m of o.missions; track m) {
-              <li>{{ m }}</li>
+              <li>{{ m | t }}</li>
             }
           </ul>
         </section>
         <section>
-          <h2 class="text-lg font-semibold">Profil recherché</h2>
+          <h2 class="text-lg font-semibold">{{ 'Profil recherché' | t }}</h2>
           <ul class="mt-1 list-disc space-y-1 pl-5 text-muted">
             @for (p of o.profil; track p) {
-              <li>{{ p }}</li>
+              <li>{{ p | t }}</li>
             }
           </ul>
         </section>
@@ -58,92 +64,101 @@
 
       <aside class="space-y-4">
         <div class="card p-5">
-          <h2 class="text-lg font-semibold">Informations clés</h2>
+          <h2 class="text-lg font-semibold">{{ 'Informations clés' | t }}</h2>
           <dl class="mt-3 space-y-2 text-sm">
             <div class="flex justify-between">
-              <dt class="text-muted">Durée</dt>
-              <dd class="font-semibold">{{ o.dureeSemaines }} semaines</dd>
+              <dt class="text-muted">{{ 'Durée' | t }}</dt>
+              <dd class="font-semibold">{{ o.dureeSemaines }} {{ 'semaines' | t }}</dd>
             </div>
             <div class="flex justify-between">
-              <dt class="text-muted">Niveau</dt>
-              <dd class="font-semibold">{{ o.niveau }}</dd>
+              <dt class="text-muted">{{ 'Niveau' | t }}</dt>
+              <dd class="font-semibold">{{ o.niveau | t }}</dd>
             </div>
             <div class="flex justify-between">
-              <dt class="text-muted">Gratification</dt>
-              <dd class="font-semibold">{{ o.remunere ? 'Oui' : 'Non' }}</dd>
+              <dt class="text-muted">{{ 'Gratification' | t }}</dt>
+              <dd class="font-semibold">{{ (o.remunere ? 'Oui' : 'Non') | t }}</dd>
             </div>
             <div class="flex justify-between">
-              <dt class="text-muted">Date limite</dt>
-              <dd class="font-semibold">{{ o.dateLimite | frDate }}</dd>
+              <dt class="text-muted">{{ 'Date limite' | t }}</dt>
+              <dd class="font-semibold" [class.text-elan-profond]="daysLeft() !== null && daysLeft()! <= 7">
+                {{ o.dateLimite | frDate }}
+                @if (daysLeft() !== null && daysLeft()! >= 0) { <span class="block text-right text-xs font-normal text-muted">{{ 'dans' | t }} {{ daysLeft() }} {{ 'jour(s)' | t }}</span> }
+              </dd>
             </div>
           </dl>
 
           <div class="mt-5 space-y-2">
-            <!-- Student actions -->
             @if (auth.user()?.role === 'etudiant') {
-              <button
-                type="button"
-                class="btn-primary w-full"
-                [disabled]="busy()"
-                (click)="act('envoyee')"
-              >
-                Postuler
-              </button>
-
-              <button
-                type="button"
-                class="btn-secondary w-full"
-                [disabled]="busy()"
-                (click)="saveFavorite()"
-              >
-                {{ isFavorite() ? 'Retirer des favoris' : 'Ajouter aux favoris' }}
-              </button>
-            }
-
-            <!-- Enterprise actions -->
-            @else if (auth.user()?.role === 'entreprise') {
-              @if (isOwnOffer()) {
-                <button
-                  type="button"
-                  class="w-full rounded-xl bg-rose-600 px-4 py-3 font-semibold text-white transition hover:bg-rose-700"
-                  (click)="showDeleteDemo()"
-                >
-                  Supprimer cette offre
-                </button>
-              } @else {
-                <div class="rounded-xl bg-surface p-4 text-center text-sm text-muted">
-                  <p class="font-semibold">Offre d'une autre entreprise</p>
-                  <p class="mt-1">
-                    Cette offre ne vous appartient pas. Vous ne pouvez pas la supprimer.
-                  </p>
-                </div>
+              @if (application(); as app) {
+                @if (app.statut === 'a_postuler') {
+                  <p class="rounded-lg bg-surface p-3 text-sm">{{ 'Offre dans votre colonne « À postuler ».' | t }}</p>
+                } @else {
+                  <p class="rounded-lg bg-surface p-3 text-sm">{{ 'Candidature suivie :' | t }} <app-status-badge [statut]="app.statut" /></p>
+                }
               }
-            }
 
-            <!-- Admin -->
-            @else if (auth.user()?.role === 'admin') {
-              <div class="rounded-xl bg-surface p-4 text-center text-sm text-muted">
-                Consultation uniquement : vous ne pouvez pas postuler ou supprimer cette offre.
-              </div>
-            }
+              @if (closed()) {
+                <p class="rounded-lg bg-surface p-3 text-sm text-muted">{{ 'La date limite est passée.' | t }}</p>
+              } @else if (!application() || application()!.statut === 'a_postuler') {
+                @if (!confirming()) {
+                  <button type="button" class="btn-primary w-full" [disabled]="busy()" (click)="startApply()">{{ 'Postuler' | t }}</button>
+                } @else {
+                  <div class="rounded-lg border border-sillage p-3 text-sm" role="region" [attr.aria-label]="'Confirmer la candidature' | t">
+                    <p class="font-semibold">{{ 'Votre candidature contiendra :' | t }}</p>
+                    <ul class="mt-1 list-disc pl-5 text-muted">
+                      <li>{{ 'votre profil' | t }} ({{ (profile()?.formation || 'formation non renseignée') | t }}, {{ (profile()?.niveau || 'niveau non renseigné') | t }})</li>
+                      @if (profile()?.cv; as cv) {
+                        <li>{{ 'votre CV :' | t }} <span class="font-semibold text-encre">{{ cv.nom }}</span></li>
+                      }
+                    </ul>
+                    @if (!profile()?.cv) {
+                      <p class="mt-2 rounded bg-ambre/20 p-2 text-amber-800">
+                        {{ 'Aucun CV dans votre profil.' | t }} <a routerLink="/profil" class="font-semibold underline">{{ 'Ajouter un CV' | t }}</a> {{ 'avant d’envoyer est conseillé.' | t }}
+                      </p>
+                    }
+                    <div class="mt-3 flex gap-2">
+                      <button type="button" class="btn-primary flex-1" [disabled]="busy()" (click)="act('envoyee')">{{ 'Envoyer' | t }}</button>
+                      <button type="button" class="btn-secondary" (click)="confirming.set(false)">{{ 'Annuler' | t }}</button>
+                    </div>
+                  </div>
+                }
+                @if (!application()) {
+                  <button type="button" class="btn-secondary w-full" [disabled]="busy()" (click)="act('a_postuler')">{{ 'Garder pour plus tard' | t }}</button>
+                }
+              }
 
-            <!-- Visitor -->
-            @else {
-              <a routerLink="/connexion" class="btn-primary block w-full text-center">
-                Connectez-vous pour postuler
-              </a>
+              <button type="button" class="btn-secondary w-full" (click)="toggleFavorite()" [attr.aria-pressed]="isFavorite()">
+                {{ (isFavorite() ? '♥ Retirer des favoris' : '♡ Ajouter aux favoris') | t }}
+              </button>
+            } @else if (auth.user()?.role === 'entreprise') {
+              @if (isOwnOffer()) {
+                <p class="text-sm">{{ 'Statut :' | t }} <app-status-badge [statut]="o.statut!" kind="offre" /></p>
+                <a [routerLink]="['/espace-entreprise/candidatures']" [queryParams]="{ offre: o.id }" class="btn-primary w-full">{{ 'Voir les candidatures' | t }}</a>
+                <a [routerLink]="['/espace-entreprise/offres', o.id, 'modifier']" class="btn-secondary w-full">{{ 'Modifier' | t }}</a>
+                <button type="button" class="w-full rounded-full px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50" (click)="archive()">{{ 'Archiver l’offre' | t }}</button>
+              } @else {
+                <p class="rounded-xl bg-surface p-4 text-center text-sm text-muted">{{ 'Offre d’une autre entreprise : consultation uniquement.' | t }}</p>
+              }
+            } @else if (auth.user()?.role === 'admin') {
+              @if (auth.isPlatformAdmin()) {
+                <a routerLink="/ecole/offres" class="btn-primary w-full">{{ 'Gérer les offres' | t }}</a>
+              } @else {
+                <p class="rounded-xl bg-surface p-4 text-center text-sm text-muted">{{ 'Consultation uniquement.' | t }}</p>
+              }
+            } @else {
+              <button type="button" class="btn-primary w-full" (click)="startApply()">{{ 'Postuler' | t }}</button>
+              <p class="text-center text-xs text-muted">{{ 'Connexion ou inscription demandée, puis retour à cette offre.' | t }}</p>
+              <button type="button" class="btn-secondary w-full" (click)="toggleFavorite()">{{ '♡ Ajouter aux favoris' | t }}</button>
             }
           </div>
-          @if (!auth.isLoggedIn()) {
-            <p class="mt-3 text-xs text-muted">Une connexion est demandée pour postuler.</p>
-          }
           <p
             class="mt-3 text-sm font-semibold"
             [class.text-valide-profond]="!messageIsError()"
             [class.text-elan-profond]="messageIsError()"
             aria-live="polite"
           >
-            {{ message() }}
+            {{ message() | t }}
+            @if (message() && !messageIsError() && application()) { <a routerLink="/suivi" class="underline">{{ 'Ouvrir le suivi' | t }}</a> }
           </p>
         </div>
 
@@ -154,16 +169,16 @@
             @if (o.entreprise.note !== null) {
               <app-stars [value]="o.entreprise.note" />
               <span class="font-semibold">{{ o.entreprise.note }}</span>
-              <span class="text-muted">· {{ o.entreprise.nbAvis }} avis vérifiés</span>
+              <span class="text-muted">· {{ o.entreprise.nbAvis }} {{ 'avis vérifiés' | t }}</span>
             } @else {
-              <span class="text-muted">Pas encore d’avis</span>
+              <span class="text-muted">{{ 'Pas encore d’avis' | t }}</span>
             }
           </div>
           <a
             [routerLink]="['/entreprises', o.entreprise.id]"
             class="mt-3 inline-block text-sm font-semibold text-sillage hover:underline"
           >
-            Voir la page entreprise ›
+            {{ 'Voir la page entreprise ›' | t }}
           </a>
         </div>
       </aside>

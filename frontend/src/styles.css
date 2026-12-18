@@ -24,3 +24,25 @@
 .cdk-drag-placeholder { opacity: 0.3; }
 .cdk-drag-animating { transition: transform 250ms cubic-bezier(0, 0, 0.2, 1); }
 .cdk-drop-list-dragging .cdk-drag { transition: transform 250ms cubic-bezier(0, 0, 0.2, 1); }
+
+/* ---------------------------------------------------------------- Mode sombre
+   La classe "dark" est posée sur <html> par ThemeService. Les jetons de la charte
+   sont remplacés par des teintes sombres de même rôle (fond, carte, texte, bordure). */
+.dark { color-scheme: dark; }
+.dark body { background-color: #0b1220; color: #e6eaf5; }
+.dark .bg-surface { background-color: #0b1220; }
+.dark .bg-white, .dark .card, .dark .field, .dark .btn-secondary, .dark .cdk-drag-preview { background-color: #141d31; }
+.dark .hover\:bg-white:hover, .dark .hover\:bg-surface:hover { background-color: #1d2842; }
+.dark .text-encre { color: #e6eaf5; }
+.dark .text-muted { color: #9aa6c0; }
+.dark .border-bordure, .dark .divide-bordure > * + *, .dark .field { border-color: #2a3654; }
+.dark .text-sillage { color: #8ea2ff; }
+.dark .btn-secondary { border-color: #8ea2ff; color: #8ea2ff; }
+.dark .border-sillage { border-color: #8ea2ff; }
+.dark .text-valide-profond { color: #4fd8b1; }
+.dark .text-elan-profond { color: #ff9b6b; }
+.dark .shadow-carte { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+.dark .bg-amber-50 { background-color: #3a2a06; }
+.dark .text-amber-900 { color: #ffd98a; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .leaflet-tile-pane { filter: brightness(0.75) contrast(1.1); }

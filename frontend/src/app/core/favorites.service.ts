@@ -1,48 +1,59 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
+import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 
+/** Favoris de l'étudiant, enregistrés dans PostgreSQL (table favorites). */
 @Injectable({ providedIn: 'root' })
 export class FavoritesService {
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
 
-  private storageKey(): string {
-    const userId = this.auth.user()?.id ?? 'guest';
-    return `sillage_favorites_${userId}`;
+  private readonly _ids = signal<number[]>([]);
+  readonly ids = this._ids.asReadonly();
+
+  constructor() {
+    // Recharge à chaque changement d'utilisateur.
+    effect(() => {
+      if (this.auth.user()?.role === 'etudiant') {
+        this.refresh();
+      } else {
+        this._ids.set([]);
+      }
+    });
   }
 
-  getAll(): number[] {
-    try {
-      return JSON.parse(localStorage.getItem(this.storageKey()) ?? '[]') as number[];
-    } catch {
-      return [];
-    }
+  refresh(): void {
+    this.api.favorites().subscribe({
+      next: (ids) => this._ids.set(ids),
+      error: () => this._ids.set([]),
+    });
   }
 
   has(offerId: number): boolean {
-    return this.getAll().includes(offerId);
+    return this._ids().includes(offerId);
   }
 
-  add(offerId: number): void {
-    const ids = this.getAll();
+  /** Ajoute ou retire ; renvoie true si l'offre est désormais en favori. */
+  toggle(offerId: number): Observable<boolean> {
+    const adding = !this.has(offerId);
+    const request = adding ? this.api.addFavorite(offerId) : this.api.removeFavorite(offerId);
 
-    if (!ids.includes(offerId)) {
-      ids.push(offerId);
-      localStorage.setItem(this.storageKey(), JSON.stringify(ids));
-    }
-  }
+    // Mise à jour optimiste, annulée en cas d'erreur.
+    const previous = this._ids();
+    this._ids.set(adding ? [offerId, ...previous] : previous.filter((id) => id !== offerId));
 
-  remove(offerId: number): void {
-    const ids = this.getAll().filter((id) => id !== offerId);
-    localStorage.setItem(this.storageKey(), JSON.stringify(ids));
-  }
-
-  toggle(offerId: number): boolean {
-    if (this.has(offerId)) {
-      this.remove(offerId);
-      return false;
-    }
-
-    this.add(offerId);
-    return true;
+    return new Observable<boolean>((subscriber) => {
+      request.subscribe({
+        next: () => {
+          subscriber.next(adding);
+          subscriber.complete();
+        },
+        error: (err) => {
+          this._ids.set(previous);
+          subscriber.error(err);
+        },
+      });
+    });
   }
 }

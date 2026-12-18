@@ -1,170 +1,245 @@
 
-import { load, save, nextId } from '../db.js';
-import { buildContext } from '../services/context.js';
+import pool from '../postgres.js';
 import { enrichOffer, filterOffers, paginate } from '../services/offers.js';
+import { ratingsByCompany } from '../services/ratings.js';
+import { mapOffer, mapReviewNotes, publicOffer } from '../services/mappers.js';
+import { toId, validateOfferInput } from '../services/validate.js';
 
-/** GET /api/offers */
-export function listOffers(req, res) {
-  const { db, ratings, companiesById } = buildContext();
-  const enriched = db.offers.map((o) =>
-    enrichOffer(o, companiesById, ratings)
-  );
-
-  res.json(
-    paginate(
-      filterOffers(enriched, req.query),
-      req.query.page,
-      req.query.limit
-    )
-  );
+function mapCompany(row) {
+  return {
+    id: row.id,
+    nom: row.nom,
+    secteur: row.secteur,
+    ville: row.ville,
+  };
 }
 
-/** GET /api/offers/:id */
-export function getOffer(req, res) {
-  const { db, ratings, companiesById } = buildContext();
+export async function getOfferContext() {
+  const [companiesResult, reviewsResult] = await Promise.all([
+    pool.query(
+      `SELECT id, nom, secteur, ville
+       FROM companies`
+    ),
+    pool.query(
+      `SELECT company_id, statut,
+              note_encadrement, note_missions,
+              note_apprentissage, note_ambiance,
+              note_gratification
+       FROM reviews
+       WHERE statut = 'publie' AND company_id IS NOT NULL`
+    ),
+  ]);
 
-  const offer = db.offers.find(
-    (o) => o.id === Number(req.params.id)
-  );
+  const companies = companiesResult.rows.map(mapCompany);
 
-  if (!offer) {
-    return res.status(404).json({ message: 'Offre introuvable.' });
+  const reviews = reviewsResult.rows.map((row) => ({
+    companyId: row.company_id,
+    statut: row.statut,
+    notes: mapReviewNotes(row),
+  }));
+
+  return {
+    ratings: ratingsByCompany(companies, reviews),
+    companiesById: Object.fromEntries(
+      companies.map((company) => [company.id, company])
+    ),
+  };
+}
+
+/** GET /api/offers : offres publiées (filtres, tri, pagination). */
+export async function listOffers(req, res, next) {
+  try {
+    const result = await pool.query(
+      `SELECT *
+       FROM offers
+       WHERE statut = 'publiee'
+       ORDER BY publie_le DESC, id DESC`
+    );
+
+    const offers = result.rows.map(publicOffer);
+    const { ratings, companiesById } = await getOfferContext();
+
+    const enriched = offers
+      .filter((offer) => companiesById[offer.companyId])
+      .map((offer) => enrichOffer(offer, companiesById, ratings));
+
+    return res.json(
+      paginate(
+        filterOffers(enriched, req.query),
+        req.query.page,
+        req.query.limit
+      )
+    );
+  } catch (error) {
+    next(error);
   }
-
-  res.json(enrichOffer(offer, companiesById, ratings));
 }
 
 /**
- * POST /api/offers
- * Réservé aux entreprises authentifiées.
+ * GET /api/offers/:id
+ * Une offre publiée est publique. Une offre non publiée reste visible
+ * pour l'entreprise qui l'a créée et pour l'administration.
  */
-export function createOffer(req, res) {
-  const db = load();
+export async function getOffer(req, res, next) {
+  try {
+    const offerId = toId(req.params.id);
+    if (!offerId) {
+      return res.status(404).json({ message: 'Offre introuvable.' });
+    }
 
-  // 1. Vérifier l'entreprise associée au compte connecté
-  const companyId = req.user.companyId;
+    const result = await pool.query(
+      `SELECT * FROM offers WHERE id = $1 LIMIT 1`,
+      [offerId]
+    );
+    const row = result.rows[0];
 
-  const company = db.companies.find(
-    (c) => c.id === Number(companyId)
-  );
+    const canSeeUnpublished =
+      req.user?.role === 'admin' ||
+      (req.user?.role === 'entreprise' && row?.company_id === req.user.companyId);
 
-  if (!company) {
-    return res.status(403).json({
-      message: 'Aucune entreprise associée à ce compte.',
-    });
+    if (!row || (row.statut !== 'publiee' && !canSeeUnpublished)) {
+      return res.status(404).json({ message: 'Offre introuvable.' });
+    }
+
+    const offer = canSeeUnpublished ? mapOffer(row) : publicOffer(row);
+    const { ratings, companiesById } = await getOfferContext();
+
+    if (!companiesById[offer.companyId]) {
+      return res.status(404).json({ message: 'Entreprise introuvable.' });
+    }
+
+    return res.json(enrichOffer(offer, companiesById, ratings));
+  } catch (error) {
+    next(error);
   }
+}
 
-  // 2. Récupérer les informations du formulaire
-  const {
-    titre,
-    type,
-    niveau,
-    mode,
-    ville,
-    dureeSemaines,
-    remunere,
-    dateLimite,
-    description,
-    missions,
-    profil,
-  } = req.body ?? {};
+/**
+ * POST /api/offers  (entreprise)
+ * Corps : champs de l'offre + brouillon? (boolean).
+ * L'offre est enregistrée en brouillon, ou publiée immédiatement.
+ * L'administration de la plateforme peut la retirer (statut rejetee).
+ */
+export async function createOffer(req, res, next) {
+  try {
+    const companyId = req.user.companyId;
+    if (!companyId) {
+      return res.status(403).json({
+        message: 'Aucune entreprise associée à ce compte.',
+      });
+    }
 
-  // 3. Validation des champs obligatoires
-  if (
-    !titre?.trim() ||
-    !type?.trim() ||
-    !niveau ||
-    !mode ||
-    !ville?.trim() ||
-    !description?.trim() ||
-    !dateLimite
-  ) {
-    return res.status(400).json({
-      message: 'Veuillez remplir tous les champs obligatoires.',
-    });
+    const { error, value } = validateOfferInput(req.body);
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+
+    const statut = req.body?.brouillon === true ? 'brouillon' : 'publiee';
+
+    const insertResult = await pool.query(
+      `INSERT INTO offers (
+         company_id, titre, type, niveau, mode, ville, duree_semaines,
+         remunere, statut, date_limite, description, missions, profil, publie_le
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+               CASE WHEN $9 = 'publiee' THEN CURRENT_DATE ELSE NULL END)
+       RETURNING *`,
+      [
+        companyId, value.titre, value.type, value.niveau, value.mode,
+        value.ville, value.dureeSemaines, value.remunere, statut,
+        value.dateLimite, value.description, value.missions, value.profil,
+      ]
+    );
+
+    const { ratings, companiesById } = await getOfferContext();
+
+    return res.status(201).json(
+      enrichOffer(mapOffer(insertResult.rows[0]), companiesById, ratings)
+    );
+  } catch (error) {
+    next(error);
   }
+}
 
-  // 4. Validation des valeurs autorisées
-  const validNiveaux = ['1re année', '2e année', 'PFE'];
-  const validModes = ['Sur site', 'Hybride', 'À distance'];
+/**
+ * PUT /api/offers/:id  (entreprise propriétaire)
+ * L'offre modifiée reste (ou devient) publiée ; brouillon: true la retire
+ * du site. Une offre retirée par l'administration reste retirée.
+ */
+export async function updateOffer(req, res, next) {
+  try {
+    const offerId = toId(req.params.id);
+    if (!offerId) {
+      return res.status(404).json({ message: 'Offre introuvable.' });
+    }
 
-  if (!validNiveaux.includes(niveau)) {
-    return res.status(400).json({
-      message: 'Niveau invalide.',
-    });
+    const { error, value } = validateOfferInput(req.body);
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+
+    const statut = req.body?.brouillon === true ? 'brouillon' : 'publiee';
+
+    const result = await pool.query(
+      `UPDATE offers
+       SET titre = $1, type = $2, niveau = $3, mode = $4, ville = $5,
+           duree_semaines = $6, remunere = $7, date_limite = $8,
+           description = $9, missions = $10, profil = $11,
+           statut = CASE WHEN statut = 'rejetee' THEN 'rejetee' ELSE $12 END,
+           publie_le = CASE
+             WHEN statut = 'rejetee' OR $12 <> 'publiee' THEN publie_le
+             ELSE COALESCE(publie_le, CURRENT_DATE)
+           END,
+           maj_le = NOW()
+       WHERE id = $13
+         AND company_id = $14
+         AND statut <> 'archivee'
+       RETURNING *`,
+      [
+        value.titre, value.type, value.niveau, value.mode, value.ville,
+        value.dureeSemaines, value.remunere, value.dateLimite,
+        value.description, value.missions, value.profil,
+        statut, offerId, req.user.companyId,
+      ]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ message: 'Offre introuvable.' });
+    }
+
+    const { ratings, companiesById } = await getOfferContext();
+    return res.json(enrichOffer(mapOffer(result.rows[0]), companiesById, ratings));
+  } catch (error) {
+    next(error);
   }
+}
 
-  if (!validModes.includes(mode)) {
-    return res.status(400).json({
-      message: 'Mode de travail invalide.',
-    });
+/**
+ * DELETE /api/offers/:id  (entreprise propriétaire)
+ * Archive l'offre : elle disparaît du site mais les candidatures
+ * et l'historique des étudiants sont conservés.
+ */
+export async function archiveOffer(req, res, next) {
+  try {
+    const offerId = toId(req.params.id);
+    if (!offerId) {
+      return res.status(404).json({ message: 'Offre introuvable.' });
+    }
+
+    const result = await pool.query(
+      `UPDATE offers
+       SET statut = 'archivee', maj_le = NOW()
+       WHERE id = $1 AND company_id = $2
+       RETURNING id`,
+      [offerId, req.user.companyId]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ message: 'Offre introuvable.' });
+    }
+
+    return res.status(204).end();
+  } catch (error) {
+    next(error);
   }
-
-  if (
-    !Number.isInteger(Number(dureeSemaines)) ||
-    Number(dureeSemaines) <= 0
-  ) {
-    return res.status(400).json({
-      message: 'La durée doit être un nombre entier positif.',
-    });
-  }
-
-  if (typeof remunere !== 'boolean') {
-    return res.status(400).json({
-      message: 'Veuillez préciser si le stage est rémunéré.',
-    });
-  }
-
-  // 5. Vérifier le format de la date
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(dateLimite) ||
-    Number.isNaN(Date.parse(`${dateLimite}T00:00:00`)) ||
-    new Date(`${dateLimite}T00:00:00`)
-      .toISOString().slice(0, 10) !== dateLimite
-  ) {
-    return res.status(400).json({
-      message: 'Date limite invalide.',
-    });
-  }
-
-  // 6. Valider les listes
-  if (
-    !Array.isArray(missions) ||
-    !Array.isArray(profil) ||
-    missions.some((m) => typeof m !== 'string' || !m.trim()) ||
-    profil.some((p) => typeof p !== 'string' || !p.trim())
-  ) {
-    return res.status(400).json({
-      message: 'Les missions et le profil doivent être des listes de textes.',
-    });
-  }
-
-  // 7. Créer l'offre
-  const offer = {
-    id: nextId('offers'),
-    companyId: company.id,
-    titre: titre.trim(),
-    type: type.trim(),
-    niveau,
-    mode,
-    ville: ville.trim(),
-    dureeSemaines: Number(dureeSemaines),
-    remunere,
-    publieLe: new Date().toISOString().slice(0, 10),
-    dateLimite,
-    description: description.trim(),
-    missions: missions.map((m) => m.trim()),
-    profil: profil.map((p) => p.trim()),
-  };
-
-  // 8. Enregistrer dans la base JSON
-  db.offers.push(offer);
-  save();
-
-  // 9. Retourner l'offre avec les informations de l'entreprise
-  const { ratings, companiesById } = buildContext();
-
-  return res.status(201).json(
-    enrichOffer(offer, companiesById, ratings)
-  );
 }

@@ -1,30 +1,50 @@
-<h1 class="text-2xl font-bold">Entreprises</h1>
-<p class="mt-1 text-muted">Comparez les entreprises grâce aux avis vérifiés d’anciens stagiaires.</p>
+<h1 class="text-2xl font-bold">{{ 'Entreprises' | t }}</h1>
+<p class="mt-1 text-muted">{{ 'Comparez les entreprises grâce aux avis vérifiés d’anciens stagiaires.' | t }}</p>
+
+<div class="mt-6 flex flex-col gap-2 sm:flex-row">
+  <label class="flex-1"><span class="sr-only">{{ 'Rechercher une entreprise' | t }}</span>
+    <input type="search" class="field" [placeholder]="'Nom, secteur, ville' | t" [ngModel]="query()" (ngModelChange)="query.set($event)" /></label>
+  <label><span class="sr-only">{{ 'Secteur' | t }}</span>
+    <select class="field" [ngModel]="secteur()" (ngModelChange)="secteur.set($event)">
+      <option value="">{{ 'Tous les secteurs' | t }}</option>
+      @for (s of secteurs(); track s) { <option [value]="s">{{ s | t }}</option> }
+    </select></label>
+  <label><span class="sr-only">{{ 'Trier' | t }}</span>
+    <select class="field" [ngModel]="tri()" (ngModelChange)="tri.set($event)">
+      <option value="note">{{ 'Mieux notées' | t }}</option>
+      <option value="avis">{{ 'Plus d’avis' | t }}</option>
+      <option value="offres">{{ 'Plus d’offres' | t }}</option>
+      <option value="nom">{{ 'Nom (A-Z)' | t }}</option>
+    </select></label>
+  <a routerLink="/carte" class="btn-secondary text-center">{{ 'Voir la carte' | t }}</a>
+</div>
 
 <div class="mt-6" aria-live="polite">
   @if (loading()) {
-    <p class="text-muted">Chargement…</p>
+    <p class="text-muted">{{ 'Chargement…' | t }}</p>
   } @else if (error()) {
-    <p class="rounded-champ bg-elan/10 p-3 text-elan-profond">{{ error() }}</p>
+    <p class="rounded-champ bg-elan/10 p-3 text-elan-profond">{{ error() | t }}</p>
   } @else {
     <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      @for (c of companies(); track c.id) {
+      @for (c of visible(); track c.id) {
         <li class="card p-5">
           <h2 class="text-lg font-semibold">
             <a [routerLink]="['/entreprises', c.id]" class="hover:text-sillage">{{ c.nom }}</a>
           </h2>
-          <p class="text-sm text-muted">{{ c.secteur }} · {{ c.ville }}</p>
+          <p class="text-sm text-muted">{{ c.secteur | t }} · {{ c.ville }}</p>
           <div class="mt-3 flex items-center gap-2 text-sm">
             @if (c.note !== null) {
               <app-stars [value]="c.note" />
               <span class="font-semibold">{{ c.note }}</span>
-              <span class="text-muted">({{ c.nbAvis }} avis)</span>
+              <span class="text-muted">({{ c.nbAvis }} {{ 'avis)' | t }}</span>
             } @else {
-              <span class="text-muted">Pas encore d’avis</span>
+              <span class="text-muted">{{ 'Pas encore d’avis' | t }}</span>
             }
           </div>
-          <p class="mt-2 text-sm text-muted">{{ c.nbOffres }} offre{{ c.nbOffres === 1 ? '' : 's' }} ouverte{{ c.nbOffres === 1 ? '' : 's' }}</p>
+          <p class="mt-2 text-sm text-muted">{{ (c.nbOffres === 1 ? '{n} offre ouverte' : '{n} offres ouvertes') | t: { n: c.nbOffres } }}</p>
         </li>
+      } @empty {
+        <li class="card p-6 text-center text-muted sm:col-span-2 lg:col-span-3">{{ 'Aucune entreprise ne correspond.' | t }}</li>
       }
     </ul>
   }
